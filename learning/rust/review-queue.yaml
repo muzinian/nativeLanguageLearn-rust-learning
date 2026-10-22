@@ -1,0 +1,19 @@
+schema_version: 1
+updated_on: "2026-10-22"
+policy: "RUST_TEACHING_PLAN.md 第 8 节；每课最多 10 分钟、两个小能力点，不追加课时。"
+active: []
+initialization_note: "本次为状态校准，没有新增独立或延迟测验；不将全部旧知识登记为待复习，也不批量宣告稳定退出。"
+prerequisite_checks:
+  - skill_id: iterator-collection-boundary
+    integrate_into_slot: 26
+    trigger: "继续现有 CLI 单元测试时"
+    action: "通过本来就要完成的测试调试，确认 Vec 与 Iterator 的区别和消费操作；缺少模型才补最小解释。"
+    extra_exercise: false
+    reason: "此前讨论过 count，当前测试正在使用迭代器参数；先核实机制，不将编辑中错误当成已确认薄弱点。"
+historical_tasks:
+  - task: week-01-closed-book-rebuild
+    decision: "已完成，不重复安排。"
+    evidence: "LEARNING_PROGRESS.md 历史间隔复测记录；week-01-recall-2 的对话验收。"
+  - task: ownership-lifetimes-and-datetime-whole-unit-replay
+    decision: "不作为活动待办。后续真实任务出现明确机制缺口时才定点处理。"
+    evidence: "专题教案、历史解释与已完成实现；详见 state.yaml。"

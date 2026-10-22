@@ -3,7 +3,7 @@
 > 范围：集中整理课程已经讲过的构建、运行、测试和依赖管理；后续相关用法继续更新本页。  
 > 定位：这是构建工具教案，不是 Rust 语言语法规则。  
 > 示例项目：LogLens。除特别说明，命令均在包含其 `Cargo.toml` 的 `loglens` 目录执行。  
-> 文档核对：2026-09-17。命令使用不代表已证明独立掌握；以实际练习和验证记录为准。
+> 文档核对：2026-09-17；2026-10-22 校准项目门禁范围。命令使用不代表已证明独立掌握；以实际练习和验证记录为准。
 
 ## 1. 学习目标与阅读路线
 
@@ -92,14 +92,18 @@ cargo init --bin
 | `cargo test` | 构建并运行测试 | 运行测试；集成测试可能启动业务程序 |
 | `cargo clippy -- -D warnings` | 执行 lint，并将警告提升为错误 | 否 |
 
-LogLens 当前基础门禁：
+只含基础目标时的入门门禁是 `cargo fmt --check`、`cargo check`、`cargo test` 和严格 Clippy。LogLens 当前已经包含 example 测试，完整切片使用：
 
 ```bash
 cargo fmt --check
-cargo check
-cargo test
-cargo clippy -- -D warnings
+cargo check --all-targets
+cargo test --all-targets
+cargo clippy --all-targets -- -D warnings
 ```
+
+这些命令在 LogLens 包目录执行，不自动覆盖仓库里的独立练习包。`--all-targets` 显式覆盖包括 examples 在内的目标，但不包含 doctest；后续出现库文档测试时另运行 `cargo test --doc`。默认 `cargo test` 通过不能作为 example 单元测试已执行的证据。
+
+练习中间态可以先做局部检查；新类型尚未接入时，记录已知未使用警告及消除条件，不用全局允许警告来假装完成。完整切片和发布仍须通过严格门禁。课程检查层级见 [总计划第 11 节](../../RUST_TEACHING_PLAN.md#11-完成定义)。
 
 `cargo check` 通过不能证明输出正确；测试通过也不能保证格式门禁通过。出现 warning 时普通检查可能仍成功，而 `-D warnings` 会让同一警告成为失败原因。
 
@@ -243,6 +247,8 @@ Cargo 默认从当前目录向父目录寻找 `Cargo.toml`，也能通过 `--man
 | 目的 | 命令 |
 | --- | --- |
 | 运行默认选中的测试目标和测试 | `cargo test` |
+| 显式选择所有 target，包括 example 的单元测试；不含 doctest | `cargo test --all-targets` |
+| 运行库文档测试，前提是存在库目标 | `cargo test --doc` |
 | 在默认选中的目标中筛选名称含 matcher 的测试 | `cargo test matcher` |
 | 运行二进制 loglens 的单元测试 | `cargo test --bin loglens` |
 | 运行库目标的单元测试，前提是存在库目标 | `cargo test --lib` |
@@ -321,7 +327,7 @@ rustup show
 
 `rustup show` 需要已安装 Rustup。`~/.cargo/bin` 通常由安装过程建立，其中指向 `rustup` 的 cargo/rustc 等链接是代理入口：根据调用名称和工具链选择规则转发。该目录也可能有 `cargo install` 安装的独立程序，不能假定全部文件都是代理。
 
-Homebrew 安装的 Cargo/rustc 是另一套来源。IDE 应确认实际构建命令和工具链设置；路径中的 `Cellar` 版本目录可能随升级变化。当前会话曾选择让 IDE 对齐 Homebrew 工具链，正式迁移到 Rustup 和固定项目版本属于后续环境实验，不在本页自动修改环境。
+Homebrew 安装的 Cargo/rustc 是另一套来源。IDE 应确认实际构建命令和工具链设置；路径中的 `Cellar` 版本目录可能随升级变化。当前会话曾选择让 IDE 对齐 Homebrew 工具链，Rustup 与固定项目版本安排在第 15 周第 1 课的既有门禁任务内，不另开环境课，也不在本页自动修改环境。
 
 `.cargo` 的存在不表示某个项目必须用 Rustup，也不要混淆用户目录 `~/.cargo/` 和项目内可选的 `.cargo/` 配置目录。
 

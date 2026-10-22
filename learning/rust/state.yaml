@@ -1,0 +1,85 @@
+schema_version: 1
+updated_on: "2026-10-22"
+language: Rust
+plan: RUST_TEACHING_PLAN.md
+plan_version: v1.4
+summary: LEARNING_PROGRESS.md
+evidence_record: learning/rust/sessions/2026-10-22-plan-reconciliation.md
+
+budget:
+  total_planned_slots: 80
+  weeks: 16
+  slots_per_week: 5
+  minutes_per_slot: [60, 120]
+  historical_actual_minutes: null
+  historical_timing_note: "没有完整计时，不将前五周追认为恰好 25 次课；不补排已完成专题。"
+  remaining_slot_range: [26, 80]
+  remaining_slots_including_in_progress: 55
+  remaining_actual_hours: null
+
+current:
+  unit: cli-pure-parsing
+  plan_slot: 26
+  plan_week: 6
+  plan_lesson: 1
+  phase: implement
+  mode: 指导练习
+  observed_git_branch: rust-learning-week-05
+  branch_note: "保留当前工作区；课时重排不触发切分支、提交或推送。"
+  implemented: "CliOptions、CliAction、CliError、帮助与位置参数解析；位置参数测试正在编写。"
+  not_completed:
+    - "完成并通过四类位置参数测试"
+    - "确认行为契约，迁移剩余 flags 与时间校验"
+    - "让 run 使用新解析器，配置 I/O 留在外层"
+    - "回归旧行为并通过全部目标的严格门禁"
+  next_action: "检查已在编写的测试并继续完成，不重新创建或重写骨架。"
+  scope_exclusions:
+    - "不重做时间过滤、日期实验、所有权或生命周期整章"
+    - "不引入 CLI 框架、任意位置参数或环境变量来源"
+
+completed_coursework:
+  - id: weeks-01-04-existing-work
+    evidence: "LEARNING_PROGRESS.md 历史验收及原对话"
+    treatment: "保留已有结论，不重开课程；不批量补造独立性和延迟验证日期。"
+  - id: week-05-filters-and-dispatch
+    evidence: "LEARNING_PROGRESS.md 第 5 周历史记录；loglens/src/matcher.rs；docs/week-05-static-vs-dynamic-dispatch.md"
+    treatment: "不重新实现关键词、等级、AND/OR 过滤器或静态／动态分发实验。"
+  - id: time-range-and-datetime
+    evidence: "b056d36（2026-09-16）；9e092b4、823dba2（2026-10-13）；本次全目标测试早期快照"
+    treatment: "项目能力已交付；不再次排日期专题。"
+
+capabilities:
+  - skill_id: time-range-and-timestamp-integration
+    state: 指导下完成
+    observed_on: "2026-10-22"
+    evidence: "实现和评审过程有教师指导；matcher、timestamp、parser 和 CLI 测试已存在；9e092b4。"
+    help: "课程规则、语法解释和代码评审由教师提供；不据此认定独立模块迁移通过。"
+    independent_transfer: "未在本次记录中单独证明，不为补证明重做整个专题。"
+  - skill_id: cli-pure-parsing
+    state: 已介绍
+    observed_on: "2026-10-22"
+    evidence: "loglens/src/cli.rs 部分实现；本对话中对 Help、Run 和外层职责的解释。"
+    help: "教师提供了类型与签名，当前为指导实现，尚未完成接入验收。"
+    independent_transfer: "未完成。"
+  - skill_id: iterator-collection-boundary
+    state: 已介绍
+    observed_on: "2026-10-22"
+    evidence: "本对话的 count／next 讨论及正在编写的 CLI 测试。"
+    help: "已有最小解释；系统迭代协议尚未教学，在槽位 29 完成。"
+    independent_transfer: "未验证；编辑中的类型错误不能直接认定为遗忘。"
+
+validation:
+  observed_on: "2026-10-22"
+  early_snapshot:
+    command: "cargo test --all-targets --offline"
+    unit_passed: 76
+    integration_passed: 29
+    example_passed: 15
+    failed: 0
+    warning: "当时新 CLI 未接入且没有单元测试；有 dead_code 警告。"
+  current_gate: "未完成：同次检查期间学习者持续编辑 CLI 测试，早期快照不代表最终工作区。"
+  observed_diagnostics: "随后检查出现中间态语法／类型／未使用诊断；需在学生完成修改后重新验证。"
+  counts_are_mastery_evidence: false
+
+review_queue: learning/rust/review-queue.yaml
+resume_rule: "先读 current 与当前 diff，再继续未完成项；不按历史下一课或旧考试任务恢复。"
