@@ -1,12 +1,15 @@
+mod cli;
 mod config;
 mod matcher;
 mod model;
 mod parser;
 mod timestamp;
+
+use crate::cli::{CliAction::Help, CliAction::Run, CliOptions};
 use crate::config::{ConfigError, resolve_ignore_case};
 use crate::matcher::{AndFilter, Filter, KeywordFilter, LogLevelFilter, TimeRangeFilter};
 use crate::model::LogLevel;
-use crate::parser::{LogParseError, parse_log_level, parse_log_line};
+use crate::parser::{LogParseError, parse_log_line};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
@@ -55,130 +58,60 @@ fn run() -> Result<(), AppError> {
     //跳过程序名字
     let _programs = args.next();
 
-    let path = match args.next() {
-        Some(argument) if argument == "--help" => {
+    let cli_action = CliOptions::parse(args).map_err(|e| AppError::Usage { message: e.message })?;
+    match cli_action {
+        Help => {
             print_help();
-            return Ok(());
+            Ok(())
         }
-        //必须要有这一个匹配，因为 match 会穷尽匹配，而上面 match guard 是和 Some 一起的，得不到 true 就认为 Some 分支没有匹配上
-        Some(path) => path,
-        None => {
-            return Result::Err(AppError::Usage {
-                message: "pls input file path".to_string(),
-            });
-        }
-    };
-
-    let keyword = args.next().ok_or_else(|| AppError::Usage {
-        message: "pls input filter".to_string(),
-    })?;
-
-    let mut cli_ignore_case = None;
-    let mut file_ignore_case = None;
-    let mut log_level_filter = None;
-    let mut begin_time = None;
-    let mut end_time = None;
-    while let Some(flag) = args.next() {
-        match flag.as_str() {
-            "--ignore-case" => cli_ignore_case = Some(true),
-            "--config" => {
-                let config_path = args.next();
-                match config_path {
-                    Some(config_path) => match config::load_file_ignore_case(&config_path) {
-                        Ok(value) => {
-                            file_ignore_case = Some(value);
+        Run(value) => {
+            let mut file_ignore_case = None;
+            if let Some(config_path) = value.config_path {
+                match config::load_file_ignore_case(&config_path) {
+                    Ok(value) => {
+                        file_ignore_case = Some(value);
+                    }
+                    Err(source) => match source {
+                        ConfigError::InvalidContent { content } => {
+                            return Err(AppError::Usage { message: content });
                         }
-                        Err(source) => match source {
-                            ConfigError::InvalidContent { content } => {
-                                return Result::Err(AppError::Usage { message: content });
-                            }
-                            ConfigError::ConfigFileReadError { path, error } => {
-                                return Result::Err(AppError::ReadFile {
-                                    path,
-                                    source: error,
-                                });
-                            }
-                        },
+                        ConfigError::ConfigFileReadError { path, error } => {
+                            return Err(AppError::ReadFile {
+                                path,
+                                source: error,
+                            });
+                        }
                     },
-                    None => {
-                        return Result::Err(AppError::Usage {
-                            message: "pls input config file path".to_string(),
-                        });
-                    }
                 }
             }
-            "--level" => {
-                let level = args.next();
-                match level {
-                    Some(level) => {
-                        let log_level = parse_log_level(&level);
-                        match log_level {
-                            Some(value) => {
-                                log_level_filter = Some(LogLevelFilter::new(value));
-                            }
-                            None => {
-                                return Result::Err(AppError::Usage {
-                                    message: "unknown level ".to_string() + &level,
-                                });
-                            }
-                        }
-                    }
-                    None => {
-                        return Result::Err(AppError::Usage {
-                            message: "pls input level".to_string(),
-                        });
-                    }
+            let ignore_case = resolve_ignore_case(false, file_ignore_case, value.ignore_case);
+            let keyword_filter = KeywordFilter::new(value.keyword, ignore_case);
+            let time_range_filter =
+                match value.time_range {
+                    None => None,
+                    Some((begin, end)) => Some(TimeRangeFilter::new(begin, end).ok_or_else(
+                        || AppError::Usage {
+                            message: "begin must be less than or equal to end".to_string(),
+                        },
+                    )?),
+                };
+            let log_level_filter = value.level.map(LogLevelFilter::new);
+            match (time_range_filter, log_level_filter) {
+                (None, None) => scan_log(&value.path, &keyword_filter),
+                (Some(time_range_filter), None) => {
+                    let and_filter = AndFilter::new(keyword_filter, time_range_filter);
+                    scan_log(&value.path, &and_filter)
+                }
+                (None, Some(log_level_filter)) => {
+                    let and_filter = AndFilter::new(keyword_filter, log_level_filter);
+                    scan_log(&value.path, &and_filter)
+                }
+                (Some(time_range_filter), Some(log_level_filter)) => {
+                    let and_filter = AndFilter::new(keyword_filter, log_level_filter);
+                    let all_filter = AndFilter::new(and_filter, time_range_filter);
+                    scan_log(&value.path, &all_filter)
                 }
             }
-            "--begin" => {
-                begin_time = Some(parse_time(args.next(), "begin")?);
-            }
-            "--end" => {
-                end_time = Some(parse_time(args.next(), "end")?);
-            }
-            _ => {
-                return Result::Err(AppError::Usage {
-                    message: format!("unknown flag: {flag}"),
-                });
-            }
-        }
-    }
-    let time_range_filter =
-        match (begin_time, end_time) {
-            (None, None) => None,
-            (Some(_), None) => {
-                return Result::Err(AppError::Usage {
-                    message: "pls input end time".to_string(),
-                });
-            }
-            (None, Some(_)) => {
-                return Result::Err(AppError::Usage {
-                    message: "pls input begin time".to_string(),
-                });
-            }
-            (Some(begin), Some(end)) => Some(TimeRangeFilter::new(begin, end).ok_or_else(
-                || AppError::Usage {
-                    message: "begin must be less than or equal to end".to_string(),
-                },
-            )?),
-        };
-
-    let ignore_case = resolve_ignore_case(false, file_ignore_case, cli_ignore_case);
-    let keyword_filter = KeywordFilter::new(keyword, ignore_case);
-    match (time_range_filter, log_level_filter) {
-        (None, None) => scan_log(&path, &keyword_filter),
-        (Some(time_range_filter), None) => {
-            let and_filter = AndFilter::new(keyword_filter, time_range_filter);
-            scan_log(&path, &and_filter)
-        }
-        (None, Some(log_level_filter)) => {
-            let and_filter = AndFilter::new(keyword_filter, log_level_filter);
-            scan_log(&path, &and_filter)
-        }
-        (Some(time_range_filter), Some(log_level_filter)) => {
-            let and_filter = AndFilter::new(keyword_filter, log_level_filter);
-            let all_filter = AndFilter::new(and_filter, time_range_filter);
-            scan_log(&path, &all_filter)
         }
     }
 }
@@ -229,21 +162,4 @@ fn scan_log(path: &str, filter: &impl Filter) -> Result<(), AppError> {
     println!("matched: {matched_count}");
     println!("INFO: {info_count},WARN: {warn_count},ERROR: {error_count}");
     Ok(())
-}
-
-fn parse_time(time_str: Option<String>, desc: &str) -> Result<u64, AppError> {
-    match time_str {
-        Some(time_str) => {
-            let parse_result = time_str.parse::<u64>();
-            match parse_result {
-                Ok(result) => Ok(result),
-                Err(_) => Err(AppError::Usage {
-                    message: format!("{desc} is not valid u64 digits,input is {time_str}"),
-                }),
-            }
-        }
-        None => Err(AppError::Usage {
-            message: format!("pls input {desc} time"),
-        }),
-    }
 }

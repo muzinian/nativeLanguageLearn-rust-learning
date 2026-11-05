@@ -504,3 +504,55 @@ fn invalid_datetime_range() {
     assert!(error_message.contains("parse line 1 failed"));
     assert!(error_message.contains("2026-02-30T00:00:00Z INFO retry request"));
 }
+
+#[test]
+fn unknown_flag_with_missing_log() {
+    let output = Command::new(env!("CARGO_BIN_EXE_loglens"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["fixtures/missing.log", "RETRY", "--bad"])
+        .output()
+        .expect("loglens process should start");
+    assert!(output.stdout.is_empty());
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stderr, b"unknown flag: --bad\n");
+}
+
+#[test]
+fn unknown_flag_with_missing_config() {
+    let output = Command::new(env!("CARGO_BIN_EXE_loglens"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "fixtures/filter.log",
+            "RETRY",
+            "--config",
+            "fixtures/missing.conf",
+            "--bad",
+        ])
+        .output()
+        .expect("loglens process should start");
+    assert!(output.stdout.is_empty());
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stderr, b"unknown flag: --bad\n");
+}
+
+#[test]
+fn override_config() {
+    let output = Command::new(env!("CARGO_BIN_EXE_loglens"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "fixtures/filter.log",
+            "RETRY",
+            "--config",
+            "fixtures/missing.conf",
+            "--config",
+            "fixtures/config-ignore-case-true.conf",
+        ])
+        .output()
+        .expect("loglens process should start");
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        b"INFO retry request\nERROR retry failed\nmatched: 2\nINFO: 1,WARN: 0,ERROR: 1\n"
+    );
+    assert!(output.stderr.is_empty());
+}
