@@ -1,10 +1,10 @@
 schema_version: 1
-updated_on: "2026-10-22"
+updated_on: "2026-11-30"
 language: Rust
 plan: RUST_TEACHING_PLAN.md
 plan_version: v1.4
 summary: LEARNING_PROGRESS.md
-evidence_record: learning/rust/sessions/2026-10-22-plan-reconciliation.md
+evidence_record: learning/rust/sessions/2026-11-05-cli-acceptance.md
 
 budget:
   total_planned_slots: 80
@@ -13,26 +13,33 @@ budget:
   minutes_per_slot: [60, 120]
   historical_actual_minutes: null
   historical_timing_note: "没有完整计时，不将前五周追认为恰好 25 次课；不补排已完成专题。"
-  remaining_slot_range: [26, 80]
-  remaining_slots_including_in_progress: 55
+  remaining_slot_range: [31, 80]
+  remaining_slots_including_in_progress: 50
   remaining_actual_hours: null
 
 current:
-  unit: cli-pure-parsing
-  plan_slot: 26
-  plan_week: 6
+  unit: lazy-iterator-pipeline
+  plan_slot: 31
+  plan_week: 7
   plan_lesson: 1
-  phase: implement
-  mode: 指导练习
+  phase: ready
+  mode: 待开始；槽位30指导练习已验收
   observed_git_branch: rust-learning-week-05
   branch_note: "保留当前工作区；课时重排不触发切分支、提交或推送。"
-  implemented: "CliOptions、CliAction、CliError、帮助与位置参数解析；位置参数测试正在编写。"
-  not_completed:
-    - "完成并通过四类位置参数测试"
-    - "确认行为契约，迁移剩余 flags 与时间校验"
-    - "让 run 使用新解析器，配置 I/O 留在外层"
-    - "回归旧行为并通过全部目标的严格门禁"
-  next_action: "检查已在编写的测试并继续完成，不重新创建或重写骨架。"
+  evidence: "2026-11-30槽位30收尾：学习者将当前仅供练习的records模块声明为cfg(test)，生产扫描不变。fmt、全目标check、151项测试（104单元+32集成+15example）和全目标严格Clippy全部通过；单独运行vec_hits的main断言通过。into_vec所有权迁移及E0382已有证据；按指导下完成收束，不升级整体模块为独立掌握。"
+  next_action: "待开始槽位31：惰性迭代管线与闭包调用约束，迁移到只取前N条，不先收集全部日志。正式使用LogRecords时重新审视并移除其测试专用编译边界；不重复Default、消费接口或集合基础练习。"
+
+teaching_preferences:
+  - "2026-11-16：选型与迁移提问先给业务需求，让学习者设计数据表示、Rust类型和操作；不要用键和值等措辞或选项对照泄露目标容器。提供提示后记录为指导练习，不重复已回答的问题。"
+
+previous_cli_slot:
+  plan_slot: 26
+  contract_decisions:
+    status: "已由生产路径和真实进程回归验证"
+    confirmed_on: "2026-10-22"
+    evidence: "学习者回复：可以，接受这两条规则，继续课程。"
+    error_order: "保留首参数 --help 短路；运行请求先完成参数解析与校验，再读取配置文件，因此参数错误优先于配置 I/O 错误。"
+    repeated_config: "重复 --config 时最后一个路径生效，只读取该文件；不同于旧版逐个读取，较早路径不可读时不再导致读取错误；语法缺值仍是参数错误。"
   scope_exclusions:
     - "不重做时间过滤、日期实验、所有权或生命周期整章"
     - "不引入 CLI 框架、任意位置参数或环境变量来源"
@@ -49,6 +56,48 @@ completed_coursework:
     treatment: "项目能力已交付；不再次排日期专题。"
 
 capabilities:
+  - skill_id: domain-collection
+    state: 指导下完成
+    observed_on: "2026-11-30"
+    evidence: "loglens/src/records.rs：私有Vec、new/push/len/get/iter、共享引用IntoIterator、Default及into_vec有6项单元测试；完整门禁通过。学习者为消费操作选择self并提供移动后再用的E0382证据。"
+    help: "教师提供练习边界、部分签名和验收案例，指导补齐测试与cfg(test)编译边界；核心实现由学习者完成。"
+    independent_transfer: "局部消费签名选择正确，不据此把整个领域集合模块标为独立迁移通过；槽位31复用，不另加课。"
+  - skill_id: hashset-membership-model
+    state: 已介绍
+    observed_on: "2026-11-16"
+    evidence: "正确预测HashSet插入true/false/true、缺失contains为false、len为2；选择HashSet识别重复请求、HashMap统计次数并解释ID与计数对应。"
+    help: "已提供API模型；选型题含键和值提示，证据强度受限。"
+    independent_transfer: "未验证独立选型或实现，不升级为已证明具备迁移能力。"
+  - skill_id: ordered-collection-selection
+    state: 已介绍
+    observed_on: "2026-11-16"
+    evidence: "时间去重有序展示结果100/150/200正确；学习者澄清容器名笔误，意图为BTreeSet；不要求顺序时回答HashSet。"
+    help: "教师提供Hash/BTree与Map/Set对照，并在首次答案后指出顺序保证差异。"
+    independent_transfer: "尚未通过独立迁移；不因笔误额外重复整课。"
+  - skill_id: hashmap-entry-counting
+    state: 指导下完成
+    observed_on: "2026-11-13"
+    evidence: "loglens/examples/vec_hits.rs的hashmap_count：entry/or_insert原地累加、三个计数、缺失查询及len断言运行通过；已正确预测连续三次累加后Some(&3)。"
+    help: "教师解释可变引用更新并提供输入和验收目标；复查指出缺失调用和断言，学习者补齐。"
+    independent_transfer: "未单独验证，不标记已证明具备迁移能力。"
+  - skill_id: sequential-container-selection
+    state: 指导下完成
+    observed_on: "2026-11-13"
+    evidence: "对话：按值读取usize的Copy判断正确；VecDeque两端误判纠正后，pop_front变式预测正确；按末尾收集与FIFO处理两种需求选对容器及方法。vec_hits实现和门禁证据见sequential-slice-count。"
+    help: "借用冲突与双端操作过程经教师解释；选型前提供过接口对照。"
+    independent_transfer: "具有本轮预测与选型证据，不等于已独立实现全部顺序容器；后续领域集合中复用验证，不另加整课。"
+  - skill_id: sequential-slice-count
+    state: 指导下完成
+    observed_on: "2026-11-12"
+    evidence: "loglens/examples/vec_hits.rs：count_at_or_after 接受只读切片；五个输入断言及源数据不变断言运行通过；全目标门禁通过。"
+    help: "教师提供签名和验收案例，解释类型推断、切片与跨类型比较，并指出 Clippy 与覆盖缺口；学习者修订实现。"
+    independent_transfer: "2026-11-13已正确判断按值Copy；元素借用与push冲突经过纠错。尚不标记独立迁移通过，后续领域集合中复用。"
+  - skill_id: cli-positional-parsing-tests
+    state: 指导下完成
+    observed_on: "2026-10-22"
+    evidence: "src/cli.rs 的帮助、空参数、缺关键词、合法位置参数四个测试；补齐 None 模式断言后 cargo test --bin loglens --offline cli::test 为 4 passed、0 failed。"
+    help: "教师提供类型与签名，解释 matches!、guard 和比较约束，评审指出默认值断言缺口；学习者完成修订。"
+    independent_transfer: "未做独立迁移，不由本次测试成功推断已掌握全部 CLI 重构。"
   - skill_id: time-range-and-timestamp-integration
     state: 指导下完成
     observed_on: "2026-10-22"
@@ -56,11 +105,11 @@ capabilities:
     help: "课程规则、语法解释和代码评审由教师提供；不据此认定独立模块迁移通过。"
     independent_transfer: "未在本次记录中单独证明，不为补证明重做整个专题。"
   - skill_id: cli-pure-parsing
-    state: 已介绍
-    observed_on: "2026-10-22"
-    evidence: "loglens/src/cli.rs 部分实现；本对话中对 Help、Run 和外层职责的解释。"
-    help: "教师提供了类型与签名，当前为指导实现，尚未完成接入验收。"
-    independent_transfer: "未完成。"
+    state: 指导下完成
+    observed_on: "2026-11-05"
+    evidence: "run 已接入纯解析器；真实进程覆盖参数错误优先和只读最后配置；全目标 145 项通过。"
+    help: "教师提供签名、解释规则并指出测试未区分错误实现；学习者修订实现与测试参数。"
+    independent_transfer: "未单独验证，不将测试通过记为独立迁移通过。"
   - skill_id: iterator-collection-boundary
     state: 已介绍
     observed_on: "2026-10-22"
@@ -69,7 +118,7 @@ capabilities:
     independent_transfer: "未验证；编辑中的类型错误不能直接认定为遗忘。"
 
 validation:
-  observed_on: "2026-10-22"
+  observed_on: "2026-11-30"
   early_snapshot:
     command: "cargo test --all-targets --offline"
     unit_passed: 76
@@ -77,8 +126,35 @@ validation:
     example_passed: 15
     failed: 0
     warning: "当时新 CLI 未接入且没有单元测试；有 dead_code 警告。"
-  current_gate: "未完成：同次检查期间学习者持续编辑 CLI 测试，早期快照不代表最终工作区。"
-  observed_diagnostics: "随后检查出现中间态语法／类型／未使用诊断；需在学生完成修改后重新验证。"
+  latest_positional_check:
+    observed_on: "2026-10-22"
+    command: "cargo test --bin loglens --offline cli::test"
+    passed: 4
+    failed: 0
+    warnings: "本次所选主程序单元测试目标没有警告；不代表普通二进制目标没有 dead_code。"
+    format_check: "cargo fmt --check 未通过：src/cli.rs 第 92 行逗号后缺空格。"
+    full_gate_rerun: false
+  latest_pure_parser_check:
+    observed_on: "2026-10-29"
+    command: "cargo test --offline --all-targets"
+    unit_passed: 98
+    cli_unit_tests_included: 22
+    integration_passed: 29
+    example_passed: 15
+    total_passed: 142
+    failed: 0
+    check: "cargo check --offline 成功，6 个未接入生产路径导致的 dead_code 警告。"
+    format_check: "cargo fmt --check 未通过：cli.rs 帮助测试附近的空格与空行。"
+    clippy: "cargo clippy --offline -- -D warnings 未通过：仅上述 6 个 dead_code 诊断。"
+  latest_vec_check:
+    observed_on: "2026-11-12"
+    example_run: "cargo run --offline --example vec_hits 成功；包括 count_at_or_after 的五个调用断言。"
+    tests: "全目标 145 项测试通过；vec_hits 测试目标为 0 项，不能替代运行 example 的 main。"
+  latest_hashmap_check:
+    observed_on: "2026-11-13"
+    example_run: "cargo run --offline --example vec_hits 成功，main已调用hashmap_count，五条HashMap断言执行通过。"
+    review: "counts.len()==3已补齐；计数实现、惯用法和全部练习规格无问题。未修改学习者代码。"
+  current_gate: "2026-11-30领域集合收尾：cargo fmt --check、cargo check --offline --all-targets、cargo test --offline --all-targets（104单元+32集成+15示例=151项）、cargo clippy --offline --all-targets -- -D warnings全部通过；单独运行vec_hits的main断言通过。records当前仅在测试构建中参与编译，未接生产扫描。"
   counts_are_mastery_evidence: false
 
 review_queue: learning/rust/review-queue.yaml
