@@ -3,6 +3,8 @@ mod config;
 mod matcher;
 mod model;
 mod parser;
+#[cfg(test)]
+mod records;
 mod timestamp;
 
 use crate::cli::{CliAction::Help, CliAction::Run, CliOptions};
