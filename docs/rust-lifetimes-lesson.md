@@ -1,6 +1,9 @@
 # Rust 生命周期：从引用有效性到 API 契约
 
-> 适用阶段：完成所有权、借用、`String` / `&str`、函数和 trait object 基础后。
+> **阅读导航**：先掌握所有权和引用；首读 §2～10、§13～18，§11～12 的 trait object 在学过 trait 后再读。<br>
+> [语法索引](rust-syntax/README.md) · [独立自测与解析](rust-syntax/practice-and-review.md#lifetimes)
+
+> 适用阶段：完成所有权、借用、`String` / `&str` 和函数后；trait object 仅是第 11～12 节的先备。
 > 配套材料：[Rust 所有权、借用与生命周期：LogLens 教案](rust-ownership-borrowing-lesson.md)
 > 学习目标：不靠背诵报错修法，而是根据引用来源、所有者寿命和函数签名推导引用是否有效。
 
@@ -345,7 +348,7 @@ fn combine(left: &str, right: &str) -> String {
 | `fn first_part(line: &str) -> &str` | 不需要显式写 | 有引用关系，但单输入省略规则足够 |
 | `fn choose_part(left: &str, right: &str) -> &str` | 需要 | 多个输入，返回来源不明确 |
 | `fn fixed() -> &'static str` | 需要写 `'static` | 返回静态数据，不来自输入 |
-| `fn parse(line: &str) -> LogRecord` | 取决于字段 | 若 `LogRecord` 全部拥有数据，不需要；若含引用，则需要 |
+| `fn parse(line: &str) -> LogRecord` | 取决于字段 | 若全部拥有数据，不涉及外部借用；若含引用则需生命周期关系，但单输入时仍可能省略显式名字 |
 
 实用判断顺序：
 
@@ -469,6 +472,34 @@ println!("{}", filter.keyword());
 
 ## 11. Trait object 上的生命周期
 
+先使用一个完整的借用型名称对象：字符串由调用方拥有，返回的 Box 只拥有外层对象，不拥有那段文本。
+
+<!-- standalone-example: borrowed-trait-object -->
+
+```rust
+trait Named {
+    fn name(&self) -> &str;
+}
+struct BorrowedName<'a> {
+    text: &'a str,
+}
+impl Named for BorrowedName<'_> {
+    fn name(&self) -> &str {
+        self.text
+    }
+}
+fn build<'a>(text: &'a str) -> Box<dyn Named + 'a> {
+    Box::new(BorrowedName { text })
+}
+fn main() {
+    let text = String::from("Ada");
+    let named = build(&text);
+    assert_eq!(named.name(), "Ada");
+}
+```
+
+返回类型中的 + 'a 允许对象保存这一段调用方文本的借用。若去掉它，当前返回位置会默认要求 + 'static，函数体不能再满足签名；即使调用者这次没有悬垂，定义仍会报错。下面把 Named 换成项目 Filter，沿用同一关系。
+
 trait object 也可能包含借用数据：
 
 ```rust
@@ -558,7 +589,9 @@ Box<dyn Filter + 'static>
 
 ## 13. NLL：生命周期不总等于变量作用域
 
-现代 Rust 使用非词法生命周期（NLL）根据引用的最后一次实际使用分析借用。
+现代 Rust 使用非词法生命周期（NLL），根据控制流、引用的使用和生命周期约束推导借用需要保持有效的区域。直线代码中可简化为“最后一次使用后借用可以结束”，但不是运行时追踪；有分支、循环、派生引用或跨线程约束时，不能仅按文本中的最后一行使用机械判断。
+
+跨线程时，编译器也不会预测线程何时实际读完，而是依据线程 API 的类型和生命周期契约检查访问关系。共享引用本身不禁止继续读取；它限制的是与之冲突的访问。保守检查与运行时同步的区别见[所有权教案第 6.2～6.3 节](rust-ownership-borrowing-lesson.md#62-有借用不等于原变量完全不能操作)。
 
 ```rust
 let mut text = String::from("retry");

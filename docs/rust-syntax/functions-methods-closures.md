@@ -1,13 +1,28 @@
 # Rust 函数、方法、关联函数与闭包
 
+> **自学导航**：先备——let、表达式与返回值；方法部分先看 struct/impl。<br>
+> **首读与速查**：先读 §1；§2～4 配合结构体；闭包 §5～6 后读。<br>
+> **可观察目标**：区分自由函数、关联函数和三种接收者。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#models) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 首次引入：函数在第 1 周，闭包在第 2 周，`self` / `Self` 在第 5 周。  
 > 解决的问题：准确称呼和阅读 Rust 中不同的可调用结构。
 
 ## 1. 自由函数
 
+下面的函数没有项目依赖，调用处用普通文本验证成功和失败：
+
+<!-- standalone-example: free-function-call -->
+
 ```rust
-fn line_matches(line: &str, keyword: &str, ignore_case: bool) -> bool {
+fn line_matches(line: &str, keyword: &str) -> bool {
     line.contains(keyword)
+}
+
+fn main() {
+    assert!(line_matches("a red apple", "red"));
+    assert!(!line_matches("a red apple", "blue"));
 }
 ```
 
@@ -19,6 +34,46 @@ fn line_matches(line: &str, keyword: &str, ignore_case: bool) -> bool {
 Rust 没有函数重载：同一模块中不能根据不同参数列表定义两个同名函数。通常使用不同名称、泛型或 trait 表达差异。
 
 ## 2. 方法与 `self`
+
+先用一个完整计数器串起定义与调用。首次阅读只看 `value(&self)` 和 `increment(&mut self)`；`new` 与大写 `Self` 接着在 §3～4 解释。
+
+<!-- standalone-example: counter-methods -->
+
+```rust
+struct Counter {
+    value: u64,
+}
+
+impl Counter {
+    fn new(value: u64) -> Self {
+        Self { value }
+    }
+
+    fn value(&self) -> u64 {
+        self.value
+    }
+
+    fn increment(&mut self) {
+        self.value += 1;
+    }
+
+    fn into_value(self) -> u64 {
+        self.value
+    }
+}
+
+fn main() {
+    let mut counter = Counter::new(10);
+    println!("{}", counter.value()); // 10，只读借用
+    counter.increment(); // 可变借用
+    println!("{}", Counter::value(&counter)); // 11，也可以通过类型路径调用方法
+    let value = counter.into_value(); // 移动 Counter
+    println!("{value}"); // 11
+    // counter.value(); // 编译错误：上面已移动 counter
+}
+```
+
+`counter.value()` 把实例作为接收者，`increment()` 原地修改它，`into_value()` 则按值接管它。再看项目里相同结构的方法：
 
 方法是在 `impl` 或 `trait` 中，第一个参数使用 `self` 相关形式的函数：
 
@@ -93,43 +148,11 @@ trait Factory {
 
 `Self::associated_function()` 还可用于调用当前类型的关联项。
 
-### 4.1 连起来看：定义、调用和所有权
+<a id="41-连起来看定义调用和所有权"></a>
 
-以下是独立完整示例，不依赖项目中的过滤器定义：
+### 4.1 回看计数器：定义、调用和所有权
 
-```rust
-struct Counter {
-    value: u64,
-}
-
-impl Counter {
-    fn new(value: u64) -> Self {
-        Self { value }
-    }
-
-    fn value(&self) -> u64 {
-        self.value
-    }
-
-    fn increment(&mut self) {
-        self.value += 1;
-    }
-
-    fn into_value(self) -> u64 {
-        self.value
-    }
-}
-
-fn main() {
-    let mut counter = Counter::new(10);
-    println!("{}", counter.value()); // 10，只读借用
-    counter.increment(); // 可变借用
-    println!("{}", Counter::value(&counter)); // 11，也可以通过类型路径调用方法
-    let value = counter.into_value(); // 移动 Counter
-    println!("{value}"); // 11
-    // counter.value(); // 编译错误：上面已移动 counter
-}
-```
+完整可运行示例已放在第 2 节。现在回看它：
 
 - `impl Counter` 不是“给 impl 起一个与 struct 相同的名字”，而是指定为 `Counter` 类型提供实现。
 - 这里 `Self` 是类型 `Counter`，`self` 是接收者值；二者不是同一个名字的大小写变体。
@@ -144,9 +167,24 @@ fn main() {
 
 复习目标：能为构造、只读查询、原地修改、消费并取出数据四种操作选择签名，并说明调用后原变量是否可用。
 
-练习：先解释上例每个函数的分类和接收者，再为一个拥有 `String` 的简单结构设计这四种操作。验收包括正确的调用语法、借用方式，以及一次移动后不可再次使用的编译验证。不要仅以“见过术语”判定掌握。
+练习：先解释第 2 节计数器每个函数的分类和接收者，再为一个拥有 `String` 的简单结构设计这四种操作。验收包括正确的调用语法、借用方式，以及一次移动后不可再次使用的编译验证。不要仅以“见过术语”判定掌握。
 
 ## 5. 闭包
+
+闭包是一个可调用的值，先定义再调用，不要求先有错误类型：
+
+<!-- standalone-example: closure-call -->
+
+```rust
+fn main() {
+    let double = |number: i32| number * 2;
+    assert_eq!(double(3), 6);
+    let greeting = || String::from("hello");
+    assert_eq!(greeting(), "hello");
+}
+```
+
+`|number: i32|` 声明一个参数，`||` 表示无参数。下面的 LogLens 闭包把计算整数换成构造带上下文的错误值。
 
 ```rust
 let build_error = |source| AppError::ReadFile {
@@ -172,7 +210,7 @@ let double = |x| x * 2;
 多条语句使用代码块，块尾表达式仍是返回值：
 
 ```rust
-let describe = |value| {
+let describe = |value: i32| {
     println!("input: {value}");
     value.to_string()
 };
@@ -186,9 +224,28 @@ let parse = |text: &str| -> Result<u64, _> {
 };
 ```
 
-闭包参数和返回值通常由调用位置推断，因此不必总写类型。
+闭包参数和返回值通常由调用位置推断，因此不必总写类型。上面的 `describe` 显式标注 `i32`，使片段不依赖后续调用；仅写 `|value| value.to_string()` 且没有其他约束时，编译器不能确定接收者类型。
 
 ## 6. 捕获环境与所有权
+
+“捕获”表示闭包体可以使用定义位置的外部变量。下面分别观察借用和按值捕获：
+
+<!-- standalone-example: closure-capture -->
+
+```rust
+fn main() {
+    let name = String::from("Ada");
+    let greet = || format!("Hello, {name}");
+    assert_eq!(greet(), "Hello, Ada");
+    assert_eq!(name, "Ada"); // 闭包只需借用
+
+    let owned_name = String::from("Lin");
+    let take_name = move || owned_name;
+    assert_eq!(take_name(), "Lin"); // 返回捕获的 String，消费该闭包
+}
+```
+
+第一段构造新文本但保留 name；第二段把 owned_name 移入闭包，再移出作为返回值。不能再次使用原 owned_name，也不能再次调用 take_name。下面的项目闭包借用 path，再克隆到错误里。
 
 ```rust
 let path = String::from("fixtures/filter.log");
@@ -197,7 +254,7 @@ let create_error = || AppError::Usage {
 };
 ```
 
-闭包可以借用或取得外部变量，具体方式由闭包体怎样使用值决定。`move || ...` 会要求闭包取得所捕获变量的所有权；`Fn`、`FnMut`、`FnOnce` 的系统规则在第 6～7 周再深入。
+闭包可以借用或取得外部变量，具体方式由闭包体怎样使用值决定。`move || ...` 要求按值捕获（Copy 值可以复制，其余移动）；捕获一个引用仍只是持有引用，不会取得被引用数据的所有权。`Fn`、`FnMut`、`FnOnce` 的系统规则在第 6～7 周再深入。
 
 在 `ok_or_else` 中使用 `||`，是因为失败时无需调用者额外传参：
 
@@ -223,7 +280,7 @@ fn line_matches(...) -> bool
 | --- | --- |
 | 把 `Type::new()` 称作方法调用 | 没有 `self` 接收者，它是关联函数 |
 | 闭包多条语句却没有 `{}` | 单表达式之外需要代码块 |
-| 给闭包参数使用函数的 `(x)` 语法 | 闭包参数由竖线 `|x|` 包围 |
+| 给闭包参数使用函数的 `(x)` 语法 | 闭包参数由竖线 `\|x\|` 包围 |
 | 以为 `new` 自动分配到堆 | `new` 只是名称；是否堆分配取决于函数实现和返回类型 |
 
 ## 9. 官方资料

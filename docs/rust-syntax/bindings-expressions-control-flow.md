@@ -1,5 +1,11 @@
 # Rust 绑定、表达式与控制流
 
+> **自学导航**：先备——能运行 main；认识整数与 bool。<br>
+> **首读与速查**：先读 §1～6；§8 标签块按需查阅。<br>
+> **可观察目标**：解释分号对块结果的影响，独立写分支与循环。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#flow) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 首次引入：第 1 周。  
 > 解决的问题：读懂 `let`、`mut`、分号、块尾返回值，以及 `if`、`match`、循环和 `return` 如何控制程序。
 
@@ -11,7 +17,9 @@ let mut matched_count = 0;
 matched_count += 1;
 ```
 
-`let` 创建绑定。绑定默认不可重新赋值；`mut` 允许修改绑定所指向的值。
+`let` 创建绑定。绑定默认不可重新赋值；`let mut` 允许重新赋值，也允许通过该绑定可变借用它直接拥有的普通数据，但不扩大引用类型本身提供的权限。
+
+`let x: T` 与 `let mut x: T` 的类型都是 `T`；`&T` 和 `&mut T` 是不同的引用类型。不存在 `mut T` 这种独立类型修饰写法，例如 `let x: mut usize` 和 `Iter<'_, mut usize>` 都不合法。冒号后可出现 `&mut usize`，其中 `mut` 是引用类型的一部分，不是单独修饰 `usize`。`vec![mut number]` 也不是合法的元素表达式。详见[所有权与借用](../rust-ownership-borrowing-lesson.md)。
 
 ```rust,compile_fail
 let count = 0;
@@ -36,6 +44,27 @@ let _ = args.next();
 
 ## 2. 语句、表达式与分号
 
+先只观察一个整数块的结果，避免同时处理字符串匹配。下面是完整独立程序：
+
+<!-- standalone-example: block-value -->
+
+```rust
+fn main() {
+    let number = {
+        let base = 2;
+        base + 3
+    };
+    let nothing = {
+        let base = 2;
+        let _ = base + 3;
+    };
+    assert_eq!(number, 5);
+    assert_eq!(nothing, ());
+}
+```
+
+第一个块以表达式结束，结果是 5；第二个块没有块尾表达式，结果是 `()`。下面把同一规则应用到 LogLens 的布尔匹配结果。
+
 表达式会产生值：
 
 ```rust
@@ -44,14 +73,14 @@ String::from("retry")
 if enabled { true } else { false }
 ```
 
-许多带分号的结构是语句，其结果为单元值 `()`：
+语句用于声明或执行操作；不要把 `let` 语句当成返回 `()` 的普通表达式。表达式后的分号通常丢弃该表达式的结果：
 
 ```rust
 let count = 0;
 count + 1;
 ```
 
-块的最后一个表达式可以不写分号，它的值就是整个块的值：
+没有块尾表达式且正常执行结束的块，其值是 `()`。块的最后一个表达式可以不写分号，它的值就是整个块的值：
 
 ```rust
 let matched = if ignore_case {
@@ -74,6 +103,8 @@ println!("done");
 ```
 
 在 `}` 后加分号通常也合法，只是明确丢弃控制流表达式的结果。
+
+这里有一条重要限制：带块的表达式作为非尾部语句、省略外层分号时，类型需要符合 `()` 的要求；不能据此认为任意产生 bool 或数字的 if 都可以不加分号后接其他语句。具体对比见第 4.1 节。
 
 ## 3. 函数返回值与 `return`
 
@@ -108,6 +139,20 @@ fn print_help() {
 
 ## 4. `if` 与 `else`
 
+`if` 根据 bool 选择一个分支；作为表达式时还可以把分支结果交给变量：
+
+<!-- standalone-example: if-value -->
+
+```rust
+fn main() {
+    let age = 12;
+    let price = if age < 18 { 5 } else { 10 };
+    assert_eq!(price, 5);
+}
+```
+
+两个分支都产生整数。LogLens 中条件换成“是否匹配”，分支再决定打印什么：
+
 条件不写圆括号：
 
 ```rust
@@ -126,7 +171,98 @@ Rust 没有 `condition ? a : b` 三元运算符；直接使用产生值的 `if`�
 let value = if enabled { 1 } else { 0 };
 ```
 
+### 4.1 不接收 if 的结果，也必须检查分支类型
+
+“结果有没有赋给变量”不决定是否检查类型。以下代码即使在整个 if 后加分号丢弃结果，也不合法：
+
+```rust,compile_fail
+fn main() {
+    let data = 1;
+    if data > 0 { true } else { 3 };
+}
+```
+
+正常产生结果的分支必须能统一为整个 if 的一个类型；bool 和整数不能在这里统一。严格说是类型可以协调到一致，不是要求所有源码中的分支类型写法逐字相同；return 等提前退出分支另有控制流规则，不在这里展开。
+
+如果只想执行不同操作，不需要产生业务结果，可以让分支都得到单位值 `()`：
+
+```rust
+fn main() {
+    let data = 1;
+    if data > 0 {
+        println!("positive");
+    } else {
+        println!("not positive");
+    }
+    println!("done");
+}
+```
+
+通常在分支最后的操作后加分号即可；如果最后调用的函数本来返回 ()，不加分号也能让分支得到 ()，但执行操作的示例通常保留分号。
+
+分号的位置也不同：
+
+```rust
+fn main() {
+    let data = 1;
+    if data > 0 { true; } else { 3; } // 两个分支自身都得到 ()
+    if data > 0 { true } else { false }; // if 先得到 bool，再由外层分号丢弃
+}
+```
+
+第一种只展示类型规则，实际业务不必写没有用途的字面量。不能把外层分号当成绕过分支类型检查的办法。
+
+### 4.2 尾表达式必须位于块的末尾
+
+正常完成的块按顺序执行语句，然后求值可选的尾表达式。不是“从前往后找到最后一个表达式，记住它，再执行后面的语句”。例如：
+
+```rust,compile_fail
+fn main() {
+    let value = {
+        3
+        println!("done");
+    };
+}
+```
+
+普通表达式 3 后面还跟着语句，却没有分号，所以是语法错误。改成 `3;` 则合法，但会丢弃 3；最后 println 也带分号，块没有尾表达式，结果为 ()。
+
+若想先产生值、执行后续操作，再把这个值作为块结果，应显式保存并在末尾写出它：
+
+```rust
+fn main() {
+    let value = {
+        let result = 3;
+        println!("done");
+        result
+    };
+    assert_eq!(value, 3);
+}
+```
+
+if/match 等带块表达式有作为语句时可省略分号的形式，所以“不加分号后还有代码”并不总是语法错误。但这样的中间语句不是所在块的尾表达式，也不会作为该块最终的值。尾表达式之后可以有注释、空白和闭合大括号，不能再跟其他语句。
+
+参考：[if 分支类型](https://doc.rust-lang.org/reference/expressions/if-expr.html#expr.if.type)、[块的结果](https://doc.rust-lang.org/reference/expressions/block-expr.html#expr.block.result)、[表达式语句](https://doc.rust-lang.org/reference/statements.html#expression-statements)。
+
 ## 5. `match`
+
+`match` 逐个检查模式，并使用第一个匹配分支的结果。先用整数看完整结构：
+
+<!-- standalone-example: match-value -->
+
+```rust
+fn main() {
+    let code = 2;
+    let label = match code {
+        1 => "one",
+        2 => "two",
+        _ => "other",
+    };
+    assert_eq!(label, "two");
+}
+```
+
+`_` 承接其余整数。下面的项目案例把整数模式换成 Option 的 `Some/None`，并在缺失参数时结束程序。
 
 ```rust
 let path = match args.next() {
@@ -182,7 +318,25 @@ while condition {
 }
 ```
 
-需要“一直取下一个值，直到没有”为止时使用 `while let`：
+`while let` 在每轮表达式符合模式时继续。先用一个可选计数，不依赖命令行参数：
+
+<!-- standalone-example: while-let -->
+
+```rust
+fn main() {
+    let mut remaining = Some(2);
+    let mut total = 0;
+    while let Some(number) = remaining {
+        total += number;
+        remaining = if number > 1 { Some(number - 1) } else { None };
+    }
+    assert_eq!(total, 3);
+}
+```
+
+每轮 number 是整数，不是 Option；得到 None 后停止。LogLens 中把 remaining 换成每次推进参数的 `args.next()`：
+
+
 
 ```rust
 while let Some(flag) = args.next() {
@@ -191,6 +345,50 @@ while let Some(flag) = args.next() {
 ```
 
 其中 `flag` 只在循环体内可见，每轮循环都会创建新的绑定。
+
+### 6.1 范围、loop、break 与 continue
+
+`0..3` 依次产生 `0, 1, 2`；`0..=3` 还包含 `3`。`continue` 跳过当前轮剩余语句，`break` 结束循环；默认作用于最内层循环。
+
+```rust
+let mut sum = 0;
+for number in 0..=5 {
+    if number == 2 {
+        continue;
+    }
+    if number == 5 {
+        break;
+    }
+    sum += number;
+}
+assert_eq!(sum, 8); // 0 + 1 + 3 + 4
+
+let mut attempts = 0;
+let result = loop {
+    attempts += 1;
+    if attempts == 3 {
+        break attempts * 2;
+    }
+};
+assert_eq!(result, 6);
+```
+
+`loop` 可以通过 `break value` 产生结果；`for` 和 `while` 不能用带值的 `break` 返回循环结果。嵌套循环可用 `'outer: loop { ... }` 声明标签，再以 `break 'outer;` 或 `continue 'outer;` 指定目标。标签块见第 8 节，初读可暂跳过。
+
+### 6.2 作用域、遮蔽与常量
+
+```rust
+const MAX_ATTEMPTS: usize = 3;
+let text = "42";
+{
+    let text: usize = text.parse().expect("示例字面量是合法整数");
+    assert_eq!(text, 42);
+}
+assert_eq!(text, "42"); // 内层绑定结束，外层名称重新可见
+assert_eq!(MAX_ATTEMPTS, 3);
+```
+
+内层 `let text` 创建新绑定，不改变外层变量的类型。`const` 要写类型，初始化必须是允许的常量表达式；它不能写 `mut`。不可变 `let` 可以接收运行时计算结果。`static` 表示静态存储的项，涉及共享访问等额外规则，初学不必使用可变全局数据。
 
 ## 7. 常见错误
 

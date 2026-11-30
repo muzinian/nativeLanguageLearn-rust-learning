@@ -1,9 +1,41 @@
 # Rust Trait、实现与分发
 
+> **自学导航**：先备——struct/impl、借用与函数；泛型语法可对照泛型页。<br>
+> **首读与速查**：先读 §1～5；§6～8 作为扩展；性能描述不是实测结论。<br>
+> **可观察目标**：实现能力契约并区分泛型与 trait object。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#traits) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 首次系统引入：第 5 周。  
 > 解决的问题：用显式能力契约组合不同过滤器，并区分泛型静态分发和 trait object 动态分发。
 
 ## 1. Trait 是什么
+
+Trait 是类型的能力契约。先看完整的“声明能力 → 为类型实现 → 调用”过程，第 2 节再拆解 impl 写法：
+
+<!-- standalone-example: trait-contract -->
+
+```rust
+trait Named {
+    fn name(&self) -> &str;
+}
+struct User {
+    name: String,
+}
+impl Named for User {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+fn main() {
+    let user = User {
+        name: String::from("Ada"),
+    };
+    assert_eq!(user.name(), "Ada");
+}
+```
+
+Named 不保存字段；User 保存数据，并用 impl Named for User 提供行为。LogLens 的 Filter 把“提供名称”换成“判断记录是否匹配”。
 
 ```rust
 trait Filter {
@@ -13,7 +45,7 @@ trait Filter {
 
 Trait 定义一组能力要求。上面的 `matches` 只有签名、没有默认实现；实现者必须提供它。
 
-Rust 主要采用名义实现：一个类型只有显式写出相应实现，才算实现该 trait。仅仅“刚好有同名、同签名方法”并不会自动满足。
+仅仅“刚好有同名、同签名方法”不会满足普通 trait：需要有适用的 trait 实现。该实现可以来自手写 `impl`、`derive` 或标准库/库的通用实现；并不要求为每个具体类型都手写一遍。`Send`、`Sync` 等自动 trait 另有规则。
 
 Trait 内的项目继承 trait 自身的公开契约，不在方法前再写 `pub`：
 
@@ -43,6 +75,35 @@ impl Filter for KeywordFilter {
 
 ## 3. 泛型 Trait bound 与静态分发
 
+同一函数可以接受任何满足能力契约的具体类型。先比较两种参数写法：
+
+<!-- standalone-example: trait-static -->
+
+```rust
+trait Named {
+    fn name(&self) -> &str;
+}
+struct User(String);
+impl Named for User {
+    fn name(&self) -> &str {
+        &self.0
+    }
+}
+fn name_length(value: &impl Named) -> usize {
+    value.name().len()
+}
+fn name_length_generic<T: Named>(value: &T) -> usize {
+    value.name().len()
+}
+fn main() {
+    let user = User(String::from("Ada"));
+    assert_eq!(name_length(&user), 3);
+    assert_eq!(name_length_generic(&user), 3);
+}
+```
+
+User(String) 是元组结构体，`.0` 访问唯一字段；两种函数都借用同一个具体 User。项目中的 `&impl Filter` 与 `F: Filter` 对应相同机制。
+
 ```rust
 fn scan_log(path: &str, filter: &impl Filter) -> Result<(), AppError> {
     // ...
@@ -58,6 +119,48 @@ fn scan_log<F: Filter>(path: &str, filter: &F) -> Result<(), AppError> {
 ```
 
 编译器在每个调用点知道 `F` 的具体类型，因此可以静态选择实现，这叫静态分发。
+
+泛型类型也可以保存两个有同样能力的成员，再组合它们的行为。先看完整的数字条件：
+
+<!-- standalone-example: generic-composition -->
+
+```rust
+trait Check {
+    fn accepts(&self, number: i32) -> bool;
+}
+struct Positive;
+struct Even;
+impl Check for Positive {
+    fn accepts(&self, number: i32) -> bool {
+        number > 0
+    }
+}
+impl Check for Even {
+    fn accepts(&self, number: i32) -> bool {
+        number % 2 == 0
+    }
+}
+struct Both<A, B> {
+    left: A,
+    right: B,
+}
+impl<A: Check, B: Check> Check for Both<A, B> {
+    fn accepts(&self, number: i32) -> bool {
+        self.left.accepts(number) && self.right.accepts(number)
+    }
+}
+fn main() {
+    let check = Both {
+        left: Positive,
+        right: Even,
+    };
+    assert!(check.accepts(2));
+    assert!(!check.accepts(3));
+    assert!(!check.accepts(-2));
+}
+```
+
+A 与 B 可以是不同类型，只要都满足 Check；组合类型本身也实现 Check。`&&` 保持短路语义。下面的 AndFilter 将输入从一个整数换成日志文本与记录。
 
 组合过滤器：
 
@@ -78,6 +181,40 @@ impl<Left: Filter, Right: Filter> Filter for AndFilter<Left, Right> {
 `AndFilter<KeywordFilter, LogLevelFilter>` 与 `AndFilter<X, X>` 是不同的具体类型。Rust 泛型通常不依赖 Java 式类型擦除；具体实现可被单态化。
 
 ## 4. `dyn Trait` 与动态分发
+
+需要用同一种接口借用不同实现时，可以使用 trait object。这里的两个类型已完整定义：
+
+<!-- standalone-example: trait-dynamic -->
+
+```rust
+trait Named {
+    fn name(&self) -> &str;
+}
+struct User(String);
+struct Team(String);
+impl Named for User {
+    fn name(&self) -> &str {
+        &self.0
+    }
+}
+impl Named for Team {
+    fn name(&self) -> &str {
+        &self.0
+    }
+}
+fn name_length(value: &dyn Named) -> usize {
+    value.name().len()
+}
+fn main() {
+    let user = User(String::from("Ada"));
+    let team = Team(String::from("Rust"));
+    let values: [&dyn Named; 2] = [&user, &team];
+    assert_eq!(name_length(values[0]), 3);
+    assert_eq!(name_length(values[1]), 4);
+}
+```
+
+数组元素类型统一为 &dyn Named，被借用的具体值分别是 User 和 Team；借用本身不要求堆分配。下面将 Named 替换为项目 Filter。
 
 ```rust
 fn scan_log(path: &str, filter: &dyn Filter) -> Result<(), AppError> {
@@ -104,6 +241,14 @@ Box<dyn Filter>
 
 指针部分大小固定，所以 `&dyn Filter` 或 `Box<dyn Filter>` 自身大小可知；被指向的具体值可以大小不同。
 
+### 4.1 不是所有 trait 都能写成 dyn Trait
+
+trait 必须满足 dyn 兼容规则。例如，要求整个 `Self: Sized` 的 trait 不能作为 trait object；要通过对象分发的普通方法不能有自己的类型参数，也不能返回裸 `Self`。某个方法若只供具体类型调用，可加 `where Self: Sized` 将其排除在对象分发之外。完整规则见 [Reference：dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)。
+
+### 4.2 实现的边界
+
+通常不能为外部类型实现外部 trait，例如在自己的 crate 中为 `String` 实现标准库 `Display`。这是孤儿规则的基础场景；可以为本地类型实现标准 trait，或为外部类型实现本地 trait。需要定制显示等行为时，常用本地包装结构体表达，不修改标准库类型。
+
 ## 5. `impl Trait` 与 `dyn Trait` 不是彼此简写
 
 `impl` 和 `dyn` 都是 Rust 语法关键字，但作用不同：
@@ -120,17 +265,56 @@ Box<dyn Filter>
 | `impl Filter` 返回值 | 函数返回一个固定但对调用者不透明的具体类型 |
 | `Box<dyn Filter>` 返回值 | 函数可在运行时返回不同具体实现 |
 
-返回 `impl Filter` 时，所有返回路径必须是同一个具体类型：
+返回 `impl Trait` 时，各返回路径必须统一为同一个具体类型。下面是不依赖项目、应因 u8 与 bool 不同型而编译失败的完整反例：
 
-```rust,compile_fail
-fn make_filter(level_only: bool) -> impl Filter {
-    if level_only {
-        LogLevelFilter::new(LogLevel::Info)
-    } else {
-        KeywordFilter::new("retry".to_string(), false)
-    }
+<!-- standalone-example: impl-trait-mismatch -->
+
+```rust,compile_fail,E0308
+trait Value {}
+impl Value for u8 {}
+impl Value for bool {}
+fn make_value(use_number: bool) -> impl Value {
+    if use_number { 1_u8 } else { true }
+}
+fn main() {
+    let _ = make_value(true);
 }
 ```
+
+对照一个可运行的返回方案，Box 拥有具体值，dyn 隐藏其类型：
+
+<!-- standalone-example: boxed-trait-return -->
+
+```rust
+trait Value {
+    fn number(&self) -> u32;
+}
+struct Small;
+struct Large;
+impl Value for Small {
+    fn number(&self) -> u32 {
+        1
+    }
+}
+impl Value for Large {
+    fn number(&self) -> u32 {
+        10
+    }
+}
+fn make_value(large: bool) -> Box<dyn Value> {
+    if large {
+        Box::new(Large)
+    } else {
+        Box::new(Small)
+    }
+}
+fn main() {
+    assert_eq!(make_value(false).number(), 1);
+    assert_eq!(make_value(true).number(), 10);
+}
+```
+
+两条返回路径都交出 Box<dyn Value>，而不是要求 Small 与 Large 变成相同具体类型。它是接口选择，不是解决所有分支差异的唯一方案。
 
 若确实需要在运行时选择不同具体类型，可以考虑 `Box<dyn Filter>`。当前 LogLens 已能用泛型组合表达需求，不必为了展示语法改成动态分发。
 
@@ -141,6 +325,33 @@ fn make_filter(level_only: bool) -> impl Filter {
 Rust 有 `as` 转换，但它不是 Java 风格任意向下转型。普通 `impl Trait` 返回值不能靠 `as` 恢复其隐藏类型。Trait object 若要运行时识别具体类型，需要明确设计 `Any` 等能力；当前课程没有这种需求。
 
 ## 7. 关联类型
+
+关联类型由每份 trait 实现指定；使用者可以通过关联类型名称引用结果类型：
+
+<!-- standalone-example: associated-type -->
+
+```rust
+trait Source {
+    type Output;
+    fn read(&self) -> Self::Output;
+}
+struct Counter {
+    value: u32,
+}
+impl Source for Counter {
+    type Output = u32;
+    fn read(&self) -> Self::Output {
+        self.value
+    }
+}
+fn main() {
+    let source = Counter { value: 7 };
+    let result: u32 = source.read();
+    assert_eq!(result, 7);
+}
+```
+
+Output 是类型位置的名字，不是对象字段；实现把它定为 u32。下面的 Parser 将这一关系用于解析结果，迭代器的 Item 则描述每次产出的元素。
 
 Trait 可以声明由实现者确定的类型：
 

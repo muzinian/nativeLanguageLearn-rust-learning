@@ -1,5 +1,11 @@
 # Rust 标识符与命名规则
 
+> **自学导航**：先备——认识变量、函数与类型名称。<br>
+> **首读与速查**：全文是随用随查的风格参考，不需要先背命名表。<br>
+> **可观察目标**：区分 _ 与 _name，正确命名变量和类型。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#modules) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 首次明确讨论：第 1～2 周代码整理。  
 > 解决的问题：让名称符合 Rust 社区惯例，并理解下划线的编译器语义。
 
@@ -26,6 +32,22 @@ struct KeywordFilter {
 `keywordFilter` 是 Java 风格；Rust 惯例写 `keyword_filter`。
 
 ## 2. 前导下划线
+
+以下独立例子区分带下划线的真实绑定与不绑定的通配模式：
+
+<!-- standalone-example: underscore-binding -->
+
+```rust
+fn main() {
+    let original = String::from("note");
+    let _ = original; // 对这个已有值使用通配模式，不移动它
+    assert_eq!(original, "note");
+    let _saved = original; // 创建真实绑定，String 移动到这里
+    assert_eq!(_saved, "note");
+}
+```
+
+不能据此推断 `let _ = create_value();` 会保留临时资源；这里比较的是对已有变量的匹配。LogLens 中 `_program` 同样是真实绑定，`_` 则不保留可使用的名称。
 
 ```rust
 let _program = args.next();

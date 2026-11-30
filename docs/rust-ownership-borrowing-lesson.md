@@ -1,5 +1,8 @@
 # Rust 所有权、借用与生命周期：LogLens 教案
 
+> **阅读导航**：初学先读 §3～7，之后读 §8；项目案例、线程边界和完整迁移用于后续复习。<br>
+> [语法索引](rust-syntax/README.md) · [独立自测与解析](rust-syntax/practice-and-review.md#ownership)
+
 > 适用阶段：完成 Rust 第 1～4 周后复习。  
 > 目标：能不依赖“背规则”，而是从数据所有者、访问方式与最后一次使用推导 Rust 是否允许一段代码。
 
@@ -17,7 +20,7 @@ Rust 的所有权系统让程序在没有垃圾回收器的前提下，在编译
 6. 解释函数返回的引用为什么必须与输入数据保持有效关系；
 7. 将以上模型应用到 LogLens 的文件读取、日志解析、错误传播与配置加载。
 
-**不在本教案范围内**：`Rc` / `Arc`、`RefCell`、线程共享、异步借用、`Pin`、unsafe。这些会在后续并发与异步课程中单独引入。
+**不在本教案实操范围内**：`Rc` / `Arc`、`RefCell`、线程共享、异步借用、`Pin`、unsafe。这些会在后续并发与异步课程中单独引入。第 6.3 节仅回答跨线程借用与保守检查的概念边界，不提前要求实现线程或锁。
 
 ## 2. 先备知识与验收方式
 
@@ -39,6 +42,8 @@ Rust 的所有权系统让程序在没有垃圾回收器的前提下，在编译
 这四问比先猜堆栈位置更可靠。
 
 ### 3.1 所有权的三条基础规则
+
+以下是本课普通拥有型值的入门模型；后续共享所有权智能指针与显式泄漏等有各自规则，不把它当成所有 Rust 资源管理方式的穷尽描述。已经移走的值不会由旧绑定再次销毁。
 
 1. Rust 中每个值有一个所有者。
 2. 同一时刻一个值只有一个所有者。
@@ -107,7 +112,7 @@ println!("{backup}");
 
 ```text
 需要接管并保存值          → 按值接收 T（可能 move）
-只读取且不保存            → 接收 &T 或 &str
+只读取，或只保存受限期的借用 → 接收 &T 或 &str
 需要修改但不接管          → 接收 &mut T
 确实需要两份独立所有数据  → 显式 clone / to_string
 ```
@@ -149,10 +154,122 @@ append_retry(&mut text);
 println!("{text}");
 ```
 
-可变借用需要两层条件：
+对上面的普通拥有型局部变量，创建可变借用需要两层条件：
 
 1. 所有者绑定本身必须是 `mut`；
 2. 创建借用时必须写 `&mut`，函数参数也必须是 `&mut T`。
+
+#### 绑定的 mut 与引用类型的 &mut
+
+```rust
+let mut value: usize = 3;
+let count: &mut usize = &mut value;
+*count += 1;
+assert_eq!(value, 4);
+```
+
+`let count` 没有 mut，不能重新给 count 赋值；但它的类型是 `&mut usize`，允许通过它修改指向的数据。这可有限类比 JavaScript const 对象绑定“不重新赋值、仍能修改对象”，但 Rust 还要求独占借用，且普通 `let values = vec![1]` 不能直接 push。不能把所有 Rust 不可变绑定理解为 JavaScript const。
+
+返回可变引用的函数示例：
+
+```rust
+fn borrow_count(value: &mut usize) -> &mut usize {
+    value
+}
+
+let mut value = 3_usize;
+let count = borrow_count(&mut value);
+*count += 1;
+```
+
+返回引用借用调用方数据，生命周期由单个输入引用省略规则关联。不能返回函数内部普通局部变量的可变引用。引用仍需有效时，调用方不能通过原变量做冲突访问。
+
+“返回可变值”与“返回可变引用”不同：按值返回用 `-> usize`，调用方决定是否 `let mut count = ...`；不存在 `-> mut usize` 这种返回类型。函数内部绑定的 mut 不会随返回值传递。
+
+对普通 usize，分别判断绑定能否重新赋值、能否通过引用修改目标：
+
+| 声明 | 能给 r 重新赋值 | 能通过 *r 修改目标 |
+| --- | --- | --- |
+| `let r: &usize = ...;` | 否 | 否 |
+| `let mut r: &usize = ...;` | 是 | 否 |
+| `let r: &mut usize = ...;` | 否 | 是 |
+| `let mut r: &mut usize = ...;` | 是 | 是 |
+
+每次重新赋值仍必须符合类型、生命周期与借用规则。let mut 不是类型的一部分，也不能把函数返回的 &T 升级为 &mut T。原始指针另有 *const T / *mut T 及安全性规则，不能照搬引用的保证。
+
+#### 不可变绑定可以把所有权交给可变绑定
+
+`mut` 不是值上永久携带的限制。不可变绑定不能直接修改它拥有的普通数据，但可以把所有权转交出去：
+
+```rust
+let text = String::from("retry");
+let mut owned = text; // move，不是修改 text，因此 text 不必声明为 mut
+owned.push_str(" failed");
+assert_eq!(owned, "retry failed");
+// 此后不能再使用 text：所有权已经移交。
+```
+
+新绑定能否修改它拥有的值，与旧绑定是否声明为 `mut` 是两件事。
+
+#### 可变绑定不会把共享引用升级成可变引用
+
+```rust
+let value = 10;
+let other = 20;
+let first = &value;
+let mut second = first; // second 仍是 &i32；共享引用实现 Copy
+assert_eq!(*second, 10);
+
+second = &other;        // 可以修改 second 自己保存的引用
+assert_eq!(*second, 20);
+assert_eq!(*first, 10); // first 没有改变，也没有失效
+// *second = 30;        // 不允许通过 &i32 修改普通 i32 数据
+```
+
+反例（不能编译）：
+
+```rust,compile_fail
+let mut value = 10;
+let first = &value;
+let second: &mut i32 = first; // 类型不匹配：&i32 不是 &mut i32
+```
+
+不要把“不可变绑定可以转交给可变绑定”理解为“`&T` 可以通过赋值变成 `&mut T`”。前者改变绑定的使用方式，后者试图改变引用权限，不能靠增加 `let mut` 实现。
+
+应用到迭代器时，`let iter = hits.iter(); let mut cursor = iter;` 移动的是迭代器对象。该对象内部借用集合，但它本身不是共享引用；修改遍历进度不会升级对集合的访问权限。参见[迭代文档第 9 节](rust-syntax/iteration-loops-shadowing.md#9-第-6-周第-4-课集合与迭代状态)。
+
+共享引用不表示“只能从原变量修改，引用自动观察变化”：
+
+```rust,compile_fail
+let mut value = 3_usize;
+let count = &value;
+value = 4;          // 错误：下面仍会使用共享借用
+println!("{count}");
+```
+
+返回值与返回可变引用的职责区别：
+
+```rust
+struct Counter {
+    value: usize,
+}
+
+impl Counter {
+    fn snapshot(&self) -> usize {
+        self.value // Copy，得到独立数值
+    }
+
+    fn value_mut(&mut self) -> &mut usize {
+        &mut self.value // 借用原字段，修改会作用于 Counter
+    }
+}
+```
+
+`let mut n = counter.snapshot(); n += 1;` 不改变 counter；`let n = counter.value_mut(); *n += 1;` 改变 counter 的字段。后者与 HashMap entry/or_insert 返回内部计数的可变引用是同一目的：保留原数据的所有权，暂时把原地修改权限交给调用方。
+
+一般只有需要让引用绑定重新指向其他合法数据时，才用 let mut 接收引用；只读取目标用 let r: &T，只修改目标用 let r: &mut T 即可。返回 &mut T 会开放对该目标的修改权限；若需维护业务不变量，也可只提供受控更新方法，不必公开字段的可变引用。
+
+参考：[Rust Reference：变量与绑定可变性](https://doc.rust-lang.org/reference/variables.html)。
 
 ### 5.3 借用规则
 
@@ -178,7 +295,7 @@ println!("{view}");
 
 ## 6. NLL：借用看最后一次使用，不只看花括号
 
-现代 Rust 使用非词法生命周期（non-lexical lifetimes，NLL）分析借用的最后一次**实际使用**。这使下面代码可以通过：
+现代 Rust 使用非词法生命周期（non-lexical lifetimes，NLL），根据控制流、引用的使用以及生命周期约束分析借用需要保持有效的区域。对于下面的直线代码，可以简化理解为“最后一次使用后，不再需要这份借用”；这不是运行时追踪，也不能忽略分支、循环或派生引用的约束。这使下面代码可以通过：
 
 ```rust
 let mut text = String::from("retry");
@@ -230,6 +347,67 @@ println!("{first}");
 
 不要把“函数调用后还能使用 `first`”误解为 `&mut T` 是 Copy；这是受限、短生命周期的重借用。
 
+### 6.2 有借用，不等于原变量完全不能操作
+
+`mut` 允许修改绑定或值，但不允许绕过借用规则。应判断的是**新操作是否与仍需有效的借用冲突**，而不是仅判断“是否存在引用变量”。
+
+```rust
+let mut hits = vec![7_usize, 12];
+let first = &hits[0];
+println!("{}", hits.len()); // 合法：继续读取
+let second = &hits[1];      // 合法：另一个共享借用
+println!("{first}, {second}");
+hits.push(20);              // 合法：前面的引用后续不再使用
+```
+
+如果把 push 放到打印 first、second 之前，则产生借用冲突：push 需要可变借用 hits，而元素的共享借用仍需保持有效。即使预留足够容量，push 的借用要求仍不改变。
+
+对比按值读取：
+
+```rust
+let mut hits = vec![7_usize, 12];
+let first = hits[0]; // usize 实现 Copy，得到独立数值
+hits.push(20);
+println!("{first}"); // 合法，first 不保存对 hits 的借用
+```
+
+这里要求元素类型 usize 实现 Copy，不是因为 Vec 实现 Copy，也不能推广成“任何类型都能从 Vec 下标直接移出”。数组、切片和 Vec 的完整练习见[顺序集合教案](rust-syntax/sequential-collections.md)。
+
+### 6.3 跨线程借用与保守检查：编译器不预测调度
+
+> 编译器检查代码能否建立符合规则的访问关系，而不是预测哪个线程先运行、何时实际读完数据。
+
+仍以 `hits: Vec<usize>` 为例，区分三种访问方式：
+
+| 方式 | 安全保证的来源 |
+| --- | --- |
+| 将 hits 的所有权移动给线程 B | 线程 A 不能再使用原绑定；move 规则跨线程仍成立 |
+| 通过允许局部借用的线程 API 让 B 共享读取 hits | 必须满足来源存活与线程接口的生命周期要求；B 的借用仍需有效期间，A 不能取得冲突的可变借用 |
+| 多线程需要修改同一份数据 | 使用互斥锁等安全同步接口，在运行时协调访问；不是直接绕过共享借用规则 |
+
+并非任意线程 API 都允许借用调用方的局部变量。这里描述机制边界，具体线程接口、等待方式和生命周期约束在并发课讲解。
+
+需要区分两个层次：
+
+- **编译期**：检查所有权、借用和类型的跨线程能力，并检查同步 API 的使用是否满足其类型契约。
+- **运行期**：操作系统安排线程执行；互斥锁协调谁能持锁访问受保护的数据。编译器不预先决定获锁顺序。
+
+两个相关 trait 先认识含义，不要求本阶段实现：`Send` 表示值可安全转移到另一个线程；`Sync` 表示该类型的共享引用可安全在线程间共享。它们与借用和生命周期检查配合，不替代这些检查。
+
+**“保守检查”应该怎样理解？**
+
+1. 不满足类型和借用规则的程序会被拒绝，即使某次运行碰巧没有冲突。
+2. 某些程序实际上安全，但其安全理由无法用当前类型系统和借用分析表达或证明，也可能被拒绝。
+3. 不是“可能操作共享引用就报错”：共享读取是允许的，通过正确同步接口实现共享修改也是允许的。
+
+例如线程 B 持有仍需使用的共享引用，线程 A 直接修改同一 Vec。“B 通常更快”“让 A 睡一会儿”等预期不能让借用检查接受代码；应通过受支持的同步与生命周期边界表达安全保证。运行时观察到一次无冲突，不等于所有可能调度都安全。
+
+**保证的边界**：在所依赖的 unsafe 实现遵守安全契约的前提下，安全 Rust 防止数据竞争等内存安全错误；这不意味着所有并发逻辑正确。死锁、错误的业务执行顺序、跨多次操作的不变量失效仍可能发生。不要把“通过编译”理解成“没有任何并发 bug”。
+
+复习时分别回答：哪些访问关系由编译器限制，哪些访问顺序由运行时同步协调？不要只用“Rust 更保守”代替具体的冲突分析。
+
+参考：[Rust Book：Send 与 Sync](https://doc.rust-lang.org/book/ch16-04-extensible-concurrency-sync-and-send.html)、[共享状态并发](https://doc.rust-lang.org/book/ch16-03-shared-state.html)。
+
 ## 7. `str`、`String`、`&str` 与 `&String`
 
 | 写法 | 含义 | 是否拥有文本 |
@@ -274,7 +452,7 @@ fn extract_message(line: &str) -> Option<String> {
 
 ### 8.1 生命周期不是延长寿命的魔法
 
-每个引用都有生命周期：它表示该引用在何段程序执行中必须保持有效。编译器推导绝大多数生命周期；只有返回引用与多个输入引用的关系不明确时，才需要写标注。
+每个引用都有生命周期：它表示该引用在何段程序执行中必须保持有效。局部借用通常由编译器分析，函数签名可应用省略规则；多个输入的输出关联不明确、结构体保存借用等情况需要显式表达关系。
 
 错误示例：
 
@@ -336,6 +514,8 @@ fn choose_left<'a>(left: &'a str, _right: &str) -> &'a str {
 | `ConfigError::ConfigFileReadError.path` | `String` | 同上，配置读取者的局部路径不能被借用返回 |
 | `ConfigError::ConfigFileReadError.error` | `std::io::Error` | 将底层错误的所有权封装进领域错误 |
 | `ignore_case` | `bool` | 实现 `Copy`，传给匹配函数不需要借用 |
+
+此处是项目应用。如果还不熟悉错误闭包，先运行[map_err 的独立整数解析例](rust-syntax/option-result-control-flow.md#12-map_err转换错误值)，再对照“输入上下文 + 原始错误”的包装方式。
 
 例如配置加载：
 

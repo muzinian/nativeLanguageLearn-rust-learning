@@ -1,9 +1,31 @@
 # Rust 路径调用、方法解析与转换
 
+> **自学导航**：先备——函数、方法、引用与 trait。<br>
+> **首读与速查**：先读 §1～3、§5～6；§4 查找优先级与 §7 Pattern 属于精读。<br>
+> **可观察目标**：区分普通调用、方法接收者调整和显式值转换。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#traits) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 首次引入：第 1～2 周字符串和逐行读取；第 5 周结合 trait 深化。  
 > 解决的问题：判断 `Type::item` 与 `value.method()` 从哪里来，以及为什么有时必须 `use` 某个 trait。
 
 ## 1. `::` 路径调用
+
+先同时观察类型路径、方法和模块路径，所有名称都来自标准库：
+
+<!-- standalone-example: path-and-method -->
+
+```rust
+fn main() {
+    let text = String::from("42");
+    assert_eq!(text.len(), 2);
+    let parsed = text.parse::<u32>();
+    assert_eq!(parsed, Result::Ok(42));
+    assert_eq!(std::mem::size_of::<u32>(), 4);
+}
+```
+
+String::from 是类型关联函数；text.len() 与 text.parse() 是接收者方法；Result::Ok 是变体构造；std::mem 从 crate 和模块定位函数。下面的项目路径使用相同语法。
 
 ```rust
 String::from("retry")
@@ -46,6 +68,32 @@ Rust 会在方法查找期间尝试自动借用和自动解引用，因此经常
 
 ## 3. 固有方法与 trait 方法
 
+用自定义小 trait 验证为什么扩展方法需要进入作用域，避免先引入文件读取：
+
+<!-- standalone-example: trait-method-import -->
+
+```rust
+mod greetings {
+    pub(crate) struct Person;
+    pub(crate) trait Greet {
+        fn greet(&self) -> &'static str;
+    }
+    impl Greet for Person {
+        fn greet(&self) -> &'static str {
+            "hello"
+        }
+    }
+}
+use greetings::Greet;
+fn main() {
+    let person = greetings::Person;
+    assert_eq!(person.greet(), "hello");
+    assert_eq!(greetings::Greet::greet(&person), "hello");
+}
+```
+
+删除 use 后，点号调用找不到 Greet 提供的方法；写完整 trait 路径的调用仍明确指定该能力。下面 BufRead 的导入用途相同；完整读取器示例见[迭代页第 3 节](iteration-loops-shadowing.md#3-string-的-lines-与-bufread-的-lines)。
+
 固有方法直接定义在类型自己的 `impl Type` 中：
 
 ```rust
@@ -71,11 +119,11 @@ reader.lines();
 入门阶段可以按这个顺序检查：
 
 1. 确定接收者可能自动借用/解引用成哪些类型；
-2. 查找这些类型的固有方法；
-3. 查找当前作用域中相关 trait 提供的方法；
+2. 按候选接收者的顺序，逐个检查该候选类型；
+3. 对每个候选先查固有方法，再查可见的 trait 方法（泛型 bound 中的方法有相应优先规则）；
 4. 若多个候选冲突，用完全限定语法明确指定。
 
-真实编译器规则更精细，但以上模型足以解释当前课程代码。
+不能理解成“先找完所有类型的固有方法，再找所有 trait 方法”：较早候选上的 trait 方法可能先于较晚候选上的固有方法被找到。遇到同名情况应核对文末的 Reference 规则。
 
 完全限定调用示意：
 
@@ -141,7 +189,11 @@ let converted = u64::try_from(signed_seconds);
 pub fn contains<P: Pattern>(&self, pat: P) -> bool
 ```
 
-在当前用法中，`&str` 是可接受的 Pattern。`&String` 能工作，是因为调用处可把它转换成 `&str`；并不是说 `&String` 本身等同于 `&str`。
+`&str` 和 `&String` 都有标准库提供的 `Pattern` 实现，因此 `line.contains(&keyword)` 可以直接使用 `&String` 的实现。不能把这个泛型参数例子解释成一定先发生 `&String` → `&str` 转换。
+
+对照 `fn inspect(text: &str)`：传入 `&keyword` 时，已知参数类型是 `&str`，这里才是解引用强制转换。泛型约束不会替任意类型自动补上所有可能的转换。写 `keyword.as_str()` 可显式选择 `&str`。已有搜索能力可以在稳定 Rust 使用，直接命名或自行实现 `Pattern` 则仍受不稳定 API 限制。
+
+依据：[标准库 Pattern 的实现列表](https://doc.rust-lang.org/std/str/pattern/trait.Pattern.html#implementors)。
 
 ## 8. 常见错误
 

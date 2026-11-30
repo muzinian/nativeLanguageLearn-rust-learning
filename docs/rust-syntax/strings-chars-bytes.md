@@ -1,5 +1,11 @@
 # Rust 字符串、字符与字节
 
+> **自学导航**：先备——函数、引用的基本用途；所有权 §3～5 可搭配阅读。<br>
+> **首读与速查**：首读 §1～10；§11 的 Pattern 实现机制后读。<br>
+> **可观察目标**：选择 String/&str，判断 UTF-8 长度与切片边界。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#strings) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 首次引入：第 1 周；第 2～3 周结合测试输出和所有权继续深化。  
 > 解决的问题：区分 `String`、`str`、`&str`、字符和字节数据，并选择合适的转换方式。
 
@@ -149,7 +155,7 @@ let level = String::from("DEBUG");
 let message = String::from("unknown level ") + &level;
 ```
 
-左侧 `String` 被移动并复用其缓冲区；右侧只是借用。不存在一套对 `str`、`&str`、`String` 任意组合都成立的内建拼接表。多个值或格式复杂时优先使用：
+左侧 `String` 被移动，追加时可复用缓冲区，容量不足则可能重新分配；右侧只是借用。不存在一套对 `str`、`&str`、`String` 任意组合都成立的内建拼接表。多个值或格式复杂时优先使用：
 
 ```rust
 let message = format!("unknown level {level}");
@@ -177,6 +183,21 @@ for ch in text.chars() {
 `ch.is_ascii_digit()` 返回 `bool`，只接受 `'0'` 到 `'9'`；全角数字 `'５'`、正负号及空白均返回 `false`。字符串不能直接作为 `for` 的迭代对象，按字符处理时显式调用 `.chars()`。
 
 LogLens 可据此区分“全部为 ASCII 数字的 Unix 秒候选”和其他首字段。字符检查不验证数值范围：很长的纯数字文本仍需通过整数解析检查溢出。若业务定义要求至少一个数字，应单独拒绝空字符串；空字符串的循环体不会执行。
+
+### 10.1 长度与索引：字节不是字符
+
+```rust
+let text = "中a";
+assert_eq!(text.len(), 4); // UTF-8 字节数
+assert_eq!(text.chars().count(), 2); // Unicode 标量值数
+assert_eq!(text.get(0..3), Some("中"));
+assert_eq!(text.get(0..1), None); // 不是 UTF-8 字符边界
+assert_eq!(text.as_bytes()[0], 0xE4); // 编码的一个字节，不是 '中'
+```
+
+`text[0]` 不合法：Rust 不提供字符串整数索引。`&text[0..3]` 是合法的字节范围切片；`&text[0..1]` 会在运行时 panic，尽管 1 小于总字节长度。范围既要不越界，也要落在 UTF-8 字符边界。外部提供的范围可用 `get` 返回 `Option<&str>` 来处理失败。
+
+`chars().count()` 也不是用户看到的字形数量：组合重音、某些 emoji 可以由多个标量值组成。当前课程只要求区分字节与标量值，不自行实现完整字形分割。
 
 ## 11. 字符串 `Pattern` 不等于正则表达式
 

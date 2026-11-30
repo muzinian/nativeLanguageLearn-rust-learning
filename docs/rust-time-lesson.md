@@ -1,5 +1,8 @@
 # Rust 时间基础教案
 
+> **阅读导航**：这是标准库与日期处理专题，不是语法入门前提；先读 §1～6，使用 Chrono 时再读 §7 及已知精度限制。<br>
+> [语法索引](rust-syntax/README.md) · [独立自测与解析](rust-syntax/practice-and-review.md#time)
+
 > 阶段：第 5 周后置专题；记录已讲范围，后续继续维护。  
 > 先备：整数、Option、Result、方法调用、trait 与基础运算符。  
 > 目标：区分时间点和时长，选择计时工具，解释单位与运算边界。

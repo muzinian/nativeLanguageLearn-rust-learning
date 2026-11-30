@@ -1,5 +1,11 @@
 # Rust 构建系统教案：Cargo 与工具链
 
+> **自学导航**：先备——会终端基础操作；未安装工具链先看入门页。<br>
+> **首读与速查**：新读者先看 §2～5，再看 §6～7；§8 的个人环境决策仅是历史背景。<br>
+> **可观察目标**：独立创建、构建、运行并选择测试目标。<br>
+> [完整阅读路线](getting-started.md) · [闭卷自测与解析](practice-and-review.md#modules) · [返回索引](README.md)<br>
+> 示例约定：除完整程序外，片段需补齐正文上下文；出现 `LogRecord` 等名称时不是 Rust 内建类型，见[运行说明](getting-started.md#3-怎样使用专题代码)。
+
 > 范围：集中整理课程已经讲过的构建、运行、测试和依赖管理；后续相关用法继续更新本页。  
 > 定位：这是构建工具教案，不是 Rust 语言语法规则。  
 > 示例项目：LogLens。除特别说明，命令均在包含其 `Cargo.toml` 的 `loglens` 目录执行。  
@@ -102,6 +108,15 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 这些命令在 LogLens 包目录执行，不自动覆盖仓库里的独立练习包。`--all-targets` 显式覆盖包括 examples 在内的目标，但不包含 doctest；后续出现库文档测试时另运行 `cargo test --doc`。默认 `cargo test` 通过不能作为 example 单元测试已执行的证据。
+
+同样，默认 `cargo clippy -- -D warnings` 不会检查独立的 example 目标。可能出现主程序检查通过、example 仍有 lint 的情况：
+
+```bash
+cargo clippy --example vec_hits -- -D warnings
+cargo clippy --all-targets -- -D warnings
+```
+
+第一条只选择 vec_hits 示例，第二条选择所有目标。`--example` 和 `--all-targets` 放在分隔符 `--` 前；`-D warnings` 放在后面，只改变警告的严重程度，不扩大目标选择范围。检查整个仓库中的文件不是 Cargo 默认行为，目标选择以 Cargo 包及其 targets 为单位。
 
 练习中间态可以先做局部检查；新类型尚未接入时，记录已知未使用警告及消除条件，不用全局允许警告来假装完成。完整切片和发布仍须通过严格门禁。课程检查层级见 [总计划第 11 节](../../RUST_TEACHING_PLAN.md#11-完成定义)。
 
@@ -289,6 +304,8 @@ cargo test --test cli time_range -- --nocapture
 若测试用 `Command::output()` 捕获了子进程输出，`--nocapture` 不会自动将这些字节打印出来；需要测试显式输出或断言失败时报告。
 
 ### 6.4 CLI 测试的环境与判断
+
+尚未接触 LogLens 时，先运行[宏与测试页的完整 greeting-demo 小项目](macros-attributes-testing.md#8-env-与子进程测试)：它只有一个打印程序和一个集成测试。本节再解释项目工作目录与夹具的额外要求。
 
 课程代码使用：
 
