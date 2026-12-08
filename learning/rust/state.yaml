@@ -1,5 +1,5 @@
 schema_version: 1
-updated_on: "2026-11-30"
+updated_on: "2026-12-08"
 language: Rust
 plan: RUST_TEACHING_PLAN.md
 plan_version: v1.4
@@ -22,14 +22,33 @@ current:
   plan_slot: 31
   plan_week: 7
   plan_lesson: 1
-  phase: ready
-  mode: 待开始；槽位30指导练习已验收
-  observed_git_branch: rust-learning-week-05
-  branch_note: "保留当前工作区；课时重排不触发切分支、提交或推送。"
-  evidence: "2026-11-30槽位30收尾：学习者将当前仅供练习的records模块声明为cfg(test)，生产扫描不变。fmt、全目标check、151项测试（104单元+32集成+15example）和全目标严格Clippy全部通过；单独运行vec_hits的main断言通过。into_vec所有权迁移及E0382已有证据；按指导下完成收束，不升级整体模块为独立掌握。"
-  next_action: "待开始槽位31：惰性迭代管线与闭包调用约束，迁移到只取前N条，不先收集全部日志。正式使用LogRecords时重新审视并移除其测试专用编译边界；不重复Default、消费接口或集合基础练习。"
+  phase: guided-practice
+  mode: 前N条管线指导练习已验收；下一步输出边界导入
+  observed_git_branch: rust-learning-week-07
+  latest_code_commit: "8993a6c"
+  latest_code_commit_note: "2026-12-08 第7周第1课代码、实验和四个边界测试夹具已本地提交；本次仅请求提交，未推送，不代表第7周结束。"
+  branch_note: "前周成果99253b1与565cc31已推送；正式进入第7周后从该快照创建本周分支，不另建worktree。"
+  evidence: "2026-12-02 take_limits由main调用，0/2/5上限、next返回、0/2/3计数和源数组不变断言运行通过。要求审查0项问题，规范0项硬性问题、1项可选命名建议。fmt、全目标check、151项测试、全目标严格Clippy均通过，未改学习者源码。"
+  filter_prediction_evidence: "2026-12-07 对话：学习者正确预测filter后take输出14、24，转换3次；take后filter输出14，转换2次。仅记录预测证据，尚未验证本节实现或迁移能力。"
+  filter_implementation_evidence: "2026-12-08 filter_take_order已接入main，两种顺序结果、计数3/2与源数组不变均验证通过。示例运行、fmt、全目标check、151项测试、全目标严格Clippy通过。第二场景只调用next两次，少要求的第三次None断言，属于非阻塞验证遗漏而非实现错误。未修改学习者代码，未证明迁移能力。"
+  filter_recheck_evidence: "2026-12-08 已补第二场景第三次next为None的断言并随后验证计数仍为2；规范与要求复核均0项问题。示例、fmt、全目标check、151项测试、全目标严格Clippy再次通过。指导实验已验收，未标记迁移掌握。"
+  log_pipeline_prediction_evidence: "2026-12-08 学习者预测前2条匹配日志处理到第4行停止，第三行若为不支持的DEBUG则报错退出。教师澄清第2条匹配日志应先输出再停止，不能把达到上限的那条也丢弃；尚无生产管线实现证据。"
+  parsed_pipeline_review_evidence: "2026-12-08 main.rs已将读取结果和解析转换移入惰性map，外层for以?传播错误。要求检查0项问题，规范0项硬性问题；可选建议parsed_line改parsed_lines、count改index以及移除整段旧实现注释。fmt、全目标check（有警告）、151项测试及vec_hits运行通过；全目标严格Clippy失败于第17行use std::usize的deprecated与legacy_numeric_constants。未改学习者代码。"
+  parsed_pipeline_acceptance_evidence: "2026-12-08 已删除std::usize导入和旧实现注释，迭代器改名parsed_lines。fmt、无警告全目标check、151项测试、全目标严格Clippy均通过。此阶段按指导下完成验收，未改源码。"
+  match_reference_documentation: "2026-12-08 按用户要求核对从match引用开始的讨论，已有§7.1保留，补充patterns-and-bindings§7.2～7.4：ref位置、let模式与赋值、两种借用写法、Ok(a)遮蔽、元组引用两种形式、filter与for所有权边界；补索引/阅读路线/自测。72个标记示例、1个单元测试示例、1个独立Cargo项目、起步页2项与复习页18项文档测试通过。文档验证不代表学习者已掌握。"
+  filter_in_progress_evidence: "2026-12-08 当前源码filter已改match item，Ok借看字段匹配、Err返回true，外层保留parsed?；本轮仅运行严格Clippy，失败于main.rs150/151两个needless_return，尚未完整验收此阶段。未修改源码。"
+  filter_acceptance_evidence: "2026-12-08 学习者已移除filter分支的两处return；Ok匹配、Err保留与外层parsed?均正确。fmt、check、全目标151项测试（104单元+32集成+15示例测试）、全目标严格Clippy通过。未修改学习者源码，按指导下完成记录，尚未验收数量限制。"
+  limit_implementation_evidence: "2026-12-08 学习者实现scan_log_with_limit，原入口传None，filter之后take，外层?保留错误传播；走读未发现逻辑错误。fmt、全目标check、151项测试、全目标严格Clippy通过。现有调用仅覆盖None，未验证Some(0)、Some(2)、额度前后错误；不能据现有门禁认定有限上限完整验收。未修改源码。"
+  limit_acceptance_evidence: "2026-12-08 四个夹具与测试已完成；matches!改为检查result，额度前错误断言ParseLine。fmt、全目标check、155项测试（108单元+32集成+15示例测试）、全目标严格Clippy全部通过；串行nocapture观察四场景输出符合预期。要求检查0项阻塞问题，规范0项问题。现有断言未自动验证文本与计数，作为下一课输出边界的验证目标，不宣称这部分已自动覆盖。按指导下完成验收，未证明独立迁移能力，未修改源码。"
+  next_action: "进入计划槽位32（第7周第2课）的输出边界导入：从扫描函数绑定println导致难以断言文本的问题出发，先讨论由谁提供输出目标，再介绍所需Write语法与写入失败传播；之后按计划处理库入口，不新增课时。"
 
 teaching_preferences:
+  - "2026-12-08：每完成一周并准备进入下一周时，先检查变更、执行质量门禁并提交当周代码与学习文档，再按既有周末规则推送和确认远端，最后才切换新周分支与继续课程。检查或提交失败时不得跳过；同一周内按用户要求做阶段提交，不把阶段提交当作整周完成。"
+  - "2026-12-01：新概念按具体问题→已知知识桥接→最小语法→完整小例子逐步执行→术语与规则→单一变化练习组织；不得以术语分类表替代概念建立。"
+  - "2026-12-01：讲解前检查先备概念，区分已介绍和已证明理解；首次出现的语法必须解释位置、组成、作用。涉及接收、持有、消费、借用时明确主体、对象与发生阶段；区分用户写出的代码、编译器自动实现、教学近似模型与运行时行为。"
+  - "2026-12-01：预测题只能使用已经解释的规则，每次一至两个问题、一次一个主要变化、不泄露答案；用户反馈看不懂时暂停新概念和练习，定位缺失前提并换模型讲解，不仅重复原结论。"
+  - "2026-12-01：新语法先说明解决什么问题、不用它有什么限制及替代方式，再解释规则与边界。维护现有专题文档，记录教师解释缺口，不凭猜对或教师验证升级掌握状态；这些约束需在续课前读取。"
+  - "2026-11-30：预测题不预设答案；避免为什么不是数组长度这种泄题问法。区分打印执行次数、打印的计数值和闭包调用次数，优先问完整输出及决定因素。"
   - "2026-11-16：选型与迁移提问先给业务需求，让学习者设计数据表示、Rust类型和操作；不要用键和值等措辞或选项对照泄露目标容器。提供提示后记录为指导练习，不重复已回答的问题。"
 
 previous_cli_slot:
@@ -56,6 +75,30 @@ completed_coursework:
     treatment: "项目能力已交付；不再次排日期专题。"
 
 capabilities:
+  - skill_id: lazy-take-early-stop
+    state: 指导下完成
+    observed_on: "2026-12-02"
+    evidence: "正确预测take(2/0)输出；学习者完成take_limits，0/2/5上限的产出与转换次数、额外耗尽next及源数组未变断言通过main实际运行，全部工程门禁通过。"
+    help: "教师提供take语法、预测例及验收表；学习者自行实现，规范与要求审查未修改代码，仅建议可选命名double_and_count。"
+    independent_transfer: "有指导下实现与运行证据，过滤和前N条日志迁移尚未完成，不升级独立完成。"
+  - skill_id: closure-capture-versus-call
+    state: 指导下完成
+    observed_on: "2026-12-02"
+    evidence: "正确预测move+len/clone可重复调用、直接返回String会移出；学习者实现closure_owned_text，内层move捕获、外层三次克隆、修改first不影响second/third，main调用及运行断言通过。全部工程门禁通过。"
+    help: "教师提供语法模型、对照示例与验收标准，核心实验代码由学习者完成；审查未修改源码。"
+    independent_transfer: "指导下实现并运行验证，不把本实验等同于独立回调接口设计、日志管线或线程迁移通过。"
+  - skill_id: lazy-map-counting-experiment
+    state: 指导下完成
+    observed_on: "2026-12-01"
+    evidence: "vec_hits.rs的lazy_map_counts已由main调用：0/2/3次转换、产出Some/None与源数组未变断言运行通过；格式、全目标check、151项测试和全目标严格Clippy通过。"
+    help: "教师提供输入、边界和计数模型，指出缺失源数组断言；学习者自行实现并补齐。独立计数器建议已撤回为可选。"
+    independent_transfer: "尚未实现前N条日志迁移，不由示例通过认定独立管线开发能力。"
+  - skill_id: lazy-map-item-and-progress
+    state: 已介绍
+    observed_on: "2026-11-30"
+    evidence: "正确预测map创建不转换、两次next转换两项；最初误认为计算结果仍是Option<&usize>，纠正后原样返回hit的变式答Option<&usize>/Some(&3)正确；先next后for的输出及从7继续原因正确。"
+    help: "教师提供代码与惰性模型，纠正map输出Item由闭包返回类型决定以及Debug显示Some。"
+    independent_transfer: "有指导下预测证据，尚无学习者实现和运行验证，不标记独立掌握。"
   - skill_id: domain-collection
     state: 指导下完成
     observed_on: "2026-11-30"

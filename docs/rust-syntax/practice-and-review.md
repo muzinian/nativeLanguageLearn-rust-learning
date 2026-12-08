@@ -198,10 +198,23 @@ match value {
 }
 ```
 
+3. item为`&Option<String>`时，`match item`的`Some(text)`中text是什么类型？换成`match *item`、模式不变，会有什么差别？分支返回bool与text为引用是否矛盾？
+4. `let view = &text;`和`let ref view = text;`对普通String变量的效果有什么区别？分别指出哪部分是模式、类型或表达式；`let`初始化与后续重新赋值有何区别？
+5. 对`&Result<(String, usize), ()>`使用`Ok(a)`时，a是什么类型？外面已有同名a且类型为`(&String, &usize)`，会改变答案吗？
+6. filter的判断闭包能否移走String字段？为什么外层for却可以取得拥有所有权的元素？
+
 <details>
 <summary>解析与变式</summary>
 
 表达式构造 Some 值；模式检查变体并绑定字段。`text: &String`，只是借用；`whole: Option<String>`，取得完整拥有值。第二段会移动该值，之后不能继续使用 value。`as_deref()` 在此把借用的 String 内容作为 `Option<&str>` 供比较，不克隆文本。
+
+第3题：直接匹配共享引用时text为&String；显式解引用后用原模式会尝试移动String，产生E0507。绑定变量类型与分支返回类型是两件事，分支可以产生bool。星号本身并不必然移动，决定因素还包括模式怎样绑定字段。
+
+第4题：对普通局部变量，两者都共享借用同一String。`ref view`是借用绑定模式，`&text`是借用表达式，`&String`才是引用类型；let声明新绑定，重新赋值修改已有绑定的值。ref并非只能用于match分支。
+
+第5题：对引用直接匹配时，内层a为`&(String, usize)`，不是`(&String, &usize)`。它是新绑定，会遮蔽外层同名变量；不会给外层a赋值，也不会因外层类型改变匹配方式。
+
+第6题：谓词只得到&Item，不能移走非Copy字段；filter保留原元素并按判断决定交给后续消费者或丢弃。外层for接收的是拥有值的Item。详细示例见[模式页§7.1～7.4](patterns-and-bindings.md#71-直接match引用绑定变量是引用不代表分支返回引用)。
 
 变式：需要失败后继续尝试另一种格式时，比较 `if let` 与 `let ... else { return ...; }`。复习[模式](patterns-and-bindings.md)。
 
@@ -238,11 +251,20 @@ assert_eq!(parse_count(Some("bad")), Err("invalid"));
 
 1. `map` 的闭包也返回 Result 时，外层类型是什么？
 2. 默认值函数放在 `unwrap_or` 与 `unwrap_or_else` 中，调用时机相同吗？
+3. String被move捕获后，闭包体分别为`text.clone()`和`text`，两次调用的编译结果与所有权路径是什么？
+4. `F: FnMut()`与`f: &mut F`分别说明什么？为什么Iterator::map的参数只写`f: F`仍能保存该闭包并供以后调用？
+5. `trait Child: Parent`是否自动生成Parent实现？闭包同时实现三个调用trait是否意味着三个闭包对象？
 
 <details>
 <summary>解析与实验</summary>
 
 `map` 再包一层；`and_then` 连接下一步 Result，要求错误类型兼容。普通参数先求值；闭包体仅在对应分支执行。
+
+第3题：clone借用闭包保存的String，分别返回新String，可重复调用；直接返回捕获String会移出它，第一次调用消费该闭包，第二次报移动后使用。move只规定捕获方式，不决定调用次数。
+
+第4题：FnMut是类型必须提供的调用能力，需要可变访问闭包；&mut F是当前实际持有的引用权限。map构造时只移动f到Map字段，不调用它；next通过&mut self取得&mut self.f。mut f: F则是拥有闭包的绑定允许可变借用，不能与f: &mut F混为同一个语法。
+
+第5题：supertrait是约束，不自动生成实现；满足约束的实现可手写或由适用机制提供。闭包调用trait由编译器自动提供，不意味着多个闭包对象，也不保证多份独立机器码。详见[闭包调用接口](functions-methods-closures.md#64-fnfnmutfnonce捕获方式与调用能力是两件事)和[supertrait](traits-implementations-dispatch.md#21-supertrait要求已有能力不是自动生成实现)。
 
 ```rust
 fn positive(n: i32) -> Result<i32, &'static str> {

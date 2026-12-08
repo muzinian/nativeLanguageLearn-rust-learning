@@ -73,6 +73,92 @@ impl Filter for KeywordFilter {
 
 实现的方法签名必须与 trait 契约一致。未使用但契约要求保留的参数可以以下划线开头，例如 `_record`。
 
+### 2.1 Supertrait：要求已有能力，不是自动生成实现
+
+先备：前两节的trait声明与impl。目标：看懂`trait Child: Parent`，解释缺失父trait实现为何编译失败，并区分约束关系与实现来源。
+
+需求：一个能够打招呼的类型，还必须能够提供自己的名字。
+
+`trait Greet: Named`中，冒号后的`Named`是`Greet`的supertrait（父trait）。意思是：同一个类型要实现`Greet`，必须同时实现`Named`。这不是结构体继承，不会给结构体增加字段，也不会自动替实现者生成`Named`的实现。
+
+<!-- standalone-example: supertrait-required-implementations -->
+
+```rust
+trait Named {
+    fn name(&self) -> &str;
+}
+
+trait Greet: Named {
+    fn greeting(&self) -> String;
+}
+
+struct Person;
+
+impl Named for Person {
+    fn name(&self) -> &str {
+        "Alice"
+    }
+}
+
+impl Greet for Person {
+    fn greeting(&self) -> String {
+        format!("Hello, {}", self.name())
+    }
+}
+
+fn main() {
+    let person = Person;
+    assert_eq!(person.name(), "Alice");
+    assert_eq!(person.greeting(), "Hello, Alice");
+}
+```
+
+两个impl分别满足两份契约，书写顺序可以互换；`name`仍属于`Named`，不是放进`impl Greet`中实现。只提供子trait实现不够：
+
+<!-- standalone-example: supertrait-missing-parent -->
+
+```rust,compile_fail,E0277
+trait Named {
+    fn name(&self) -> &str;
+}
+trait Greet: Named {
+    fn greet(&self);
+}
+struct Person;
+impl Greet for Person {
+    fn greet(&self) {
+        println!("Hello");
+    }
+}
+fn main() {}
+```
+
+失败原因：`Person`没有实现`Named`，不满足`Greet`的supertrait约束。即使`greet`内部完全不调用`name`，约束仍必须满足。
+
+边界：编译器要求“存在适用的父trait实现”，不要求每次手写一份新的实现。已有impl或适用的泛型实现可以满足它；支持derive的trait也可能通过派生获得实现。父trait方法有默认函数体，也不等于类型自动实现了父trait；默认函数体只让相应impl可以省略该方法。
+
+#### 与Fn、FnMut、FnOnce的关系
+
+下面只表示supertrait关系，省略标准库泛型参数和关联项，不是可复制的完整声明：
+
+```text
+trait FnMut: FnOnce
+trait Fn: FnMut
+```
+
+- 实现Fn的类型必须同时实现FnMut和FnOnce。
+- 这不是“只实现Fn，继承自动补出另外两个实现”。
+- 普通闭包具有编译器支持：编译器分析闭包体，自动为匿名闭包类型提供适用的调用trait实现；这与supertrait约束本身是不同机制。
+- 类型系统中的多个trait实现不意味着多个闭包对象，也不保证生成多份独立机器码。
+
+对相同调用参数与返回值，满足Fn约束的类型集合包含于满足FnMut的集合，后者包含于满足FnOnce的集合。Fn给使用者更多调用方式，因此要求Fn的接口反而接受更少的类型；不要把“调用所需访问权限较少”与“接收函数的类型约束较宽”混为一谈。
+
+接收者、闭包捕获与调用次数见[闭包教案§6.4](functions-methods-closures.md#64-fnfnmutfnonce捕获方式与调用能力是两件事)。在LogLens中也可用这一规则理解通用trait约束，但当前不要求为Filter新增supertrait。
+
+复习：仅把两个impl的顺序对调，会改变结果吗？删除`impl Named for Person`但保留`impl Greet`，会因什么失败？答案分别是不会、缺少父trait实现；先解释约束，再运行正反例验证。
+
+参考：[Rust Reference：Supertraits](https://doc.rust-lang.org/reference/items/traits.html#supertraits)、[闭包调用trait的自动实现](https://doc.rust-lang.org/reference/types/closure.html#call-traits-and-coercions)。
+
 ## 3. 泛型 Trait bound 与静态分发
 
 同一函数可以接受任何满足能力契约的具体类型。先比较两种参数写法：

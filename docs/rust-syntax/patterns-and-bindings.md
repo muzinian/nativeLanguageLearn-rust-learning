@@ -9,6 +9,8 @@
 > 首次系统整理：第 5 周第 5 课前置补充。  
 > 解决的问题：读懂 `let`、元组解构、`if let`、`let ... else` 和 `match` 在哪里声明变量，以及这些变量是什么类型、能在哪里使用。
 
+第7周日志管线的匹配与借用复习路线：先读§7.1的自动借用与移动错误，再读§7.2的ref和let，最后读§7.3的元组引用与新变量绑定。对应自测见[模式与作用域](practice-and-review.md#patterns)第3～6题；这些是原课内补充，不新增课时。
+
 ## 1. 快速判断
 
 Rust 的局部绑定可以先用这个统一结构阅读：
@@ -251,6 +253,210 @@ println!("{value:?}");
 ```
 
 `Option<(&str, &str)>` 的字段都是 `Copy` 引用，按值匹配的效果与包含 `String` 的情况不同。详细模型见[所有权与借用教案](../rust-ownership-borrowing-lesson.md)。
+
+### 7.1 直接match引用：绑定变量是引用，不代表分支返回引用
+
+先备：Option/Result、共享引用与match。问题：当item是`&Option<String>`或`&Result<...>`，为什么可以直接写`match item`和`Some(text)`/`Ok(value)`，而不用先写`match *item`？
+
+最小规则：像Some、Ok、元组这样的非引用模式匹配共享引用时，Rust会自动穿过引用检查结构，并将其中普通变量的默认绑定方式调整为共享借用。这属于match ergonomics（模式匹配便利规则）；不是filter特有功能，也不是把整个值复制出来。
+
+<!-- standalone-example: shared-match-binding-and-arm-result -->
+
+```rust
+fn main() {
+    let owned = Some(String::from("retry"));
+    let item: &Option<String> = &owned;
+
+    let nonempty: bool = match item {
+        Some(text) => {
+            let _: &String = text; // 明确验证绑定类型
+            !text.is_empty()       // 分支表达式类型仍是bool
+        }
+        None => false,
+    };
+
+    assert!(nonempty);
+    assert_eq!(owned, Some(String::from("retry")));
+
+    let value = Some(7_usize);
+    match &value {
+        Some(number) => {
+            let _: &usize = number;
+            assert_eq!(*number, 7);
+        }
+        None => panic!("expected Some"),
+    }
+}
+```
+
+这里要分清：item是被匹配的表达式；Some(text)是模式，text是模式引入的变量；箭头后面的表达式产生分支结果。不是“arm都是引用”：text是&String，但整个match产生bool。即使字段是Copy类型，这种对共享引用的匹配中number仍为&usize，不会仅因usize能Copy就自动按值复制。
+
+LogLens当前filter的判断参数是`&Result<(String, LogRecord), AppError>`。使用`Ok((line, record))`和`Err(error)`这些模式时，line为&String，record为&LogRecord，error为&AppError。判断闭包仍返回bool；迭代器传给外层for的Item仍为原来的Result，并未变成引用。这里的具体类型取决于匹配对象与模式，不能推广成所有引用匹配的全部绑定都必然遵循相同形式。
+
+**不能机械加上星号并假设语义完全相同。**下面显式解引用后，Some(text)试图按值取出String，因而失败：
+
+<!-- standalone-example: dereferenced-match-cannot-move-string -->
+
+```rust,compile_fail,E0507
+fn main() {
+    let owned = Some(String::from("retry"));
+    let item = &owned;
+    match *item {
+        Some(text) => println!("{text}"),
+        None => (),
+    }
+}
+```
+
+星号本身不是“必然移动”的指令；最终是否移动还取决于模式和使用方式，例如只用Some(_)检查变体并不取走String。当前只需借看内容，直接match item最清楚，不需要人为解引用，也不需要clone。
+
+**解引用不等于获得所有权。**若希望显式写match *item但仍只读取字段，可以在模式中的绑定名前写ref。ref是模式语法，表示“给这个变量绑定字段的引用”，不是给变量增加某种可变性，也不是把所有权从拥有者转过来。
+
+<!-- standalone-example: explicit-ref-binding-versus-owned-match -->
+
+```rust
+fn main() {
+    let owned: Result<String, ()> = Ok(String::from("retry"));
+    let item = &owned;
+    let length = match *item {
+        Ok(ref text) => {
+            let _: &String = text;
+            text.len()
+        }
+        Err(_) => 0,
+    };
+    assert_eq!(length, 5);
+    assert!(owned.is_ok()); // 原拥有者的数据没有被取走
+
+    // 前面的共享借用不再使用；现在直接匹配拥有的值。
+    let text: String = match owned {
+        Ok(text) => text,
+        Err(_) => panic!("expected Ok"),
+    };
+    assert_eq!(text, "retry");
+    // String已从owned移出，此后不能再把owned作为完整值使用。
+}
+```
+
+这里显式ref的例子刻意使用match *item；不要在edition 2024下机械把它叠加到已经自动借用的match item模式中。当前业务代码推荐直接match item。
+
+若确实要移动非Copy字段，需要让拥有者把值交过来，而不是把&T强制变成T。LogLens中filter闭包只拿到&Item，不能接管String和LogRecord；外层for则拿到拥有所有权的Result，随后parsed?可以取出元组。是否借用由接口契约决定，不是改闭包参数名或添加mut能改变的。克隆（如果类型支持）创建独立值，不是取走原来的值；可变借用也不允许无条件移出字段并留下无效数据，替换/取出协议是另一类操作，当前不需要引入。
+
+复习：上例中text和nonempty分别是什么类型？若将owned改为Some(7_usize)，直接match &owned时绑定变量是什么类型？先解释默认借用绑定，再考虑手动解引用。
+
+参考：[Rust Reference：Binding modes](https://doc.rust-lang.org/reference/patterns.html#binding-modes)。
+
+### 7.2 ref的位置：let也使用模式，两种借用写法怎样对应
+
+ref是模式中绑定变量的修饰符，表示按共享引用绑定。它不是引用类型的名字，也不是可以放在任意表达式前的运算符。模式不仅出现在match分支中，还会出现在let、if let、while let、for以及函数或闭包参数位置；具体位置仍须满足相应模式规则。
+
+| 位置 | 写法 | 含义 |
+| --- | --- | --- |
+| 模式 | `ref view` | 要求view以共享引用方式绑定被匹配的位置 |
+| 类型 | `&String` | 共享引用类型 |
+| 表达式 | `&text` | 借用text，产生一个引用值 |
+
+`let view = ref text;`和`let view: ref String = ...;`均不是合法写法。不能因为三者都涉及借用，就把模式语法、类型语法、表达式语法混用。
+
+**let是声明与初始化，但左侧仍是模式。**完整形状为`let pattern: Type = expression;`，类型标注可省略。模式不一定用于条件判断：普通变量名绑定一个值，元组模式拆开多个字段，ref模式指定按引用绑定。`let mut n = 3;`建立新绑定；随后`n = 5;`是给已有变量重新赋值，不是let声明。
+
+<!-- standalone-example: let-ref-and-borrow-expression -->
+
+```rust
+fn main() {
+    let text = String::from("retry");
+    let view1 = &text;
+    let ref view2 = text;
+    let _: &String = view1;
+    let _: &String = view2;
+    assert_eq!(view1, "retry");
+    assert_eq!(view2, "retry");
+    assert_eq!(text, "retry");
+
+    let pair = (String::from("request"), 3_usize);
+    let (ref name, count) = pair;
+    let _: &String = name;
+    let _: usize = count;
+    assert_eq!(name, "request");
+    assert_eq!(count, 3);
+    assert_eq!(pair.0, "request");
+    assert_eq!(pair.1, 3);
+
+    let mut n = 3;
+    assert_eq!(n, 3);
+    n = 5;
+    assert_eq!(n, 5);
+}
+```
+
+对上述普通局部变量text，`let view = &text;`与`let ref view = text;`得到同样的&String，共享借用同一个String，没有复制字符串、没有额外字符串分配、没有转移String所有权。区别是前者在右侧表达式中创建借用，后者在左侧模式中指定借用绑定。不要把这个简单例子的等效结论扩大成任意复杂表达式、临时值和模式的机械替换规则。
+
+只借用整个变量时，`let view = &text;`通常更直观。ref的用途主要在解构内部：上例name借用String字段，而count复制usize字段。无需为了展示ref把当前filter改成更复杂的形式，直接match item即可。
+
+### 7.3 Ok(a)不是向已有变量赋值：元组引用与引用元组
+
+先备：元组、遮蔽和§7.1。即使提前写过`let a: (&String, &LogRecord);`，后面的`Ok(a)`模式仍会创建一个新的普通局部绑定a，而不是初始化外面的a，也不是按外面a的类型做转换。若想与某个已有值比较，需要显式比较表达式/guard及相应的比较能力；本节只讨论借看字段。
+
+以下类型并不相同：
+
+| 类型 | 含义 |
+| --- | --- |
+| `&(String, LogRecord)` | 对一个完整元组的共享引用 |
+| `(&String, &LogRecord)` | 一个元组值，里面分别存放两个共享引用 |
+
+假设item为`&Result<(String, LogRecord), AppError>`，三种模式的差异为：
+
+| 写法 | a的类型或结果 |
+| --- | --- |
+| `match item`中使用`Ok(a)` | `&(String, LogRecord)`，自动借用绑定 |
+| `match *item`中使用`Ok(a)` | 试图按值绑定`(String, LogRecord)`，会因从共享借用移出非Copy数据而失败 |
+| `match *item`中使用`Ok(ref a)` | `&(String, LogRecord)`，显式借用绑定 |
+
+如果确实需要“两个引用组成的新元组”，先借用两个字段再构造即可。以下独立例子用usize代替项目的LogRecord，以便直接运行：
+
+<!-- standalone-example: borrowed-tuple-and-tuple-of-borrows -->
+
+```rust
+fn main() {
+    let outer_text = String::from("outside");
+    let outer_number = 99_usize;
+    let a: (&String, &usize) = (&outer_text, &outer_number);
+
+    let result: Result<(String, usize), ()> =
+        Ok((String::from("retry"), 3));
+    let item = &result;
+    match item {
+        Ok(a) => {
+            // 新的a遮蔽外层a，不继承外层a的类型。
+            let _: &(String, usize) = a;
+            let refs: (&String, &usize) = (&a.0, &a.1);
+            assert_eq!(refs.0, "retry");
+            assert_eq!(*refs.1, 3);
+        }
+        Err(_) => panic!("expected Ok"),
+    }
+    assert_eq!(a.0, "outside");
+    assert_eq!(*a.1, 99);
+
+    match *item {
+        Ok((ref text, ref number)) => {
+            let refs: (&String, &usize) = (text, number);
+            assert_eq!(refs.0, "retry");
+            assert_eq!(*refs.1, 3);
+        }
+        Err(_) => panic!("expected Ok"),
+    }
+    assert_eq!(result, Ok((String::from("retry"), 3)));
+}
+```
+
+上例没有把原字段转换成引用类型，原result仍拥有String和usize；只是从这些字段建立引用，再组合引用。实际日志判断通常直接写`Ok((text, record))`即可，不必为了接收字段额外构造元组。
+
+### 7.4 回到filter：判断时借看，消费时取得值
+
+当前管线的Item为`Result<(String, LogRecord), AppError>`。filter的谓词接口只提供&Item，因此闭包不能移走其中的非Copy字段。返回true时，filter需要把原元素交给后续消费者；返回false时丢弃它。外层for接收的仍是拥有所有权的Item，而不是谓词借看的&Item。
+
+匹配不成功与解析错误是两种情况：成功记录按业务规则决定保留与否；错误应保留给外层`parsed?`，否则它会被静默吞掉。外层取得Result后，可以取出其中的String/LogRecord；这来自拥有值的传递，不是通过星号、ref、变量名或类型标注“升级”共享引用的权限。这里只约束当前非Copy字段的所有权，不排除通过共享引用读取或复制Copy数据。
 
 ## 8. Struct 和枚举模式
 

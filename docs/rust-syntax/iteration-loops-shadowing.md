@@ -808,14 +808,224 @@ fn into_iter(self) -> std::slice::Iter<'a, LogRecord> {
 
 但这不能替代 `type IntoIter = ...`，也不能替代 `type Item = ...`。它只是用具体类型书写方法签名；trait 的关联类型仍须完整实现。使用 `Self::IntoIter` 更直接对应 trait 契约，修改具体迭代器类型时也少一个重复位置。
 
+### 9.14 惰性 map：建立转换规则不等于执行转换
+
+第7周第1课首读内容。先备：`Iterator::next`、`Item`、共享借用、闭包参数与块尾表达式。目标：解释转换何时发生，并区分输入与输出元素类型；不要求这一小节实现完整日志管线。
+
+`Iterator::map` 接收一个转换闭包，返回新的迭代器，而不是已经转换好的集合。创建这个适配器时不会逐项调用转换闭包；后续调用 `next()` 取得源元素时，才对取得的元素执行转换。以本节正向逐次 `next()` 为例，一次取得一个源元素、转换一个结果；源迭代器返回 `None` 时不调用转换闭包。
+
+签名阅读片段（位于标准库 `Iterator` trait 内）：
+
+```rust
+fn map<B, F>(self, f: F) -> Map<Self, F>
+where
+    Self: Sized,
+    F: FnMut(Self::Item) -> B;
+```
+
+- `Self::Item` 是源迭代器产生的元素类型；`B` 是转换后的元素类型。
+- `F` 是闭包类型。`FnMut(输入类型) -> 输出类型` 是闭包调用能力约束，允许反复调用，也允许修改闭包捕获的状态，不要求闭包一定修改状态。本节只建立这个最小模型，完整捕获与调用规则后续展开。
+- `Map<Self, F>` 保存源迭代器和闭包，自身也实现 `Iterator`，其 `Item = B`。
+- `self` 按值接收源迭代器，不代表一定取得源集合所有权：对 `values.iter()` 调用 `map`，转交的是借用迭代器，集合仍由 `values` 拥有。
+- `Self: Sized` 要求源迭代器类型大小在编译期确定；本节使用的切片迭代器满足此要求。
+
+先预测下例输出顺序和转换次数，再运行。完整独立示例：
+
+<!-- standalone-example: lazy-map-next -->
+
+```rust
+fn main() {
+    let values = [2_usize, 5, 9];
+    let mut doubled = values.iter().map(|value| {
+        println!("转换 {value}");
+        *value * 2
+    });
+
+    println!("已建立转换规则");
+    assert_eq!(doubled.next(), Some(4));
+    assert_eq!(doubled.next(), Some(10));
+    assert_eq!(values, [2, 5, 9]);
+}
+```
+
+<details>
+<summary>运行后核对</summary>
+
+先输出“已建立转换规则”，随后输出“转换 2”和“转换 5”。没有请求第三个元素，不会输出“转换 9”。闭包参数 `value` 是 `&usize`；尾表达式 `*value * 2` 产生 `usize`，所以 `doubled.next()` 返回 `Option<usize>`。本例末尾丢弃尚未耗尽的迭代器，不会自动继续执行剩余转换。
+
+</details>
+
+不要将这里与 `Option::map` 混淆：后者对当前 `Some` 中的一个值立即调用闭包（`None` 不调用），返回另一个 `Option`；迭代器 `map` 则建立按需逐项转换的迭代器。惰性不是“不执行代码”：创建闭包时仍会发生必要的捕获，构造源迭代器的表达式也已执行；本节延迟的是逐项转换闭包的执行。
+
+LogLens 中，后续将用这个模型逐项处理输入，而不是先将整份日志读入集合。打印仅用于观察执行时机，不建议为了副作用而滥用 `map`。过滤、提前停止与错误传播会逐步介绍；本例不代替项目迁移练习。
+
+参考：[Iterator::map](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.map)、[FnMut](https://doc.rust-lang.org/std/ops/trait.FnMut.html)。
+
+### 9.15 take：最多产出N项
+
+先备：§9.14的map、next与惰性；闭包捕获计数器及借用结束点。目标：让消费者最多取得N项，并验证达到上限后不继续执行上游转换，而不是处理完全部数据后只展示前N项。
+
+语法是`iterator.take(n)`，n为usize。它按值接收当前迭代器，返回新的Take适配器，保留原Item类型；构造时不遍历、不创建结果集合。对本节正向next过程，最多从上游请求n次next；达到上限后直接返回None，不再调用上游next。若源迭代器提前结束，结果不足n项；take(0)从一开始就不请求上游元素。这里的“源结束”以常见的耗尽后持续返回None的迭代器为例，不展开非融合迭代器。
+
+<!-- standalone-example: lazy-take-stops-upstream -->
+
+```rust
+fn main() {
+    let values = [2_usize, 5, 9];
+    let mut converted = 0_usize;
+    let mut limited = values.iter().map(|value| {
+        converted += 1;
+        *value * 2
+    }).take(2);
+    assert_eq!(limited.next(), Some(4));
+    assert_eq!(limited.next(), Some(10));
+    assert_eq!(limited.next(), None);
+    assert_eq!(limited.next(), None);
+    assert_eq!(converted, 2);
+    assert_eq!(values, [2, 5, 9]);
+
+    let mut zero_calls = 0_usize;
+    let mut empty = values.iter().map(|value| {
+        zero_calls += 1;
+        *value
+    }).take(0);
+    assert_eq!(empty.next(), None);
+    assert_eq!(zero_calls, 0);
+}
+```
+
+limited的Item仍是map产生的usize，不因take改变为引用。读取计数发生在相应迭代器最后一次使用后；没有通过违反借用规则的中间读取观察次数。
+
+当前只有一对一的map，产出2项只转换2项。后续加过滤器后，为得到N项可能需要检查更多原始输入；不要把take(n)永久理解为“只读取原始文件n行”。本节只建立限制当前迭代器输出的规则，不提前实现日志迁移任务。
+
+参考：[Iterator::take](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.take)、[Take源码](https://doc.rust-lang.org/src/core/iter/adapters/take.rs.html)。
+
+### 9.16 filter与take：匹配项数量不等于原始输入数量
+
+先备：map转换、take上限、闭包返回bool与共享借用。需求：取前N个满足条件的结果，而不是仅查看前N个原始输入。本节先让map产出usize，再过滤，避免首次讲解同时处理双层引用。
+
+语法是`iterator.filter(predicate)`；predicate是返回bool的判断闭包。true保留当前项，false跳过当前项并继续寻找，不代表整个迭代器结束。filter本身惰性，不改变输出Item类型，返回的不是布尔值序列。
+
+签名阅读片段（Iterator trait内，非独立程序）：
+
+```rust
+fn filter<P>(self, predicate: P) -> Filter<Self, P>
+where
+    Self: Sized,
+    P: FnMut(&Self::Item) -> bool;
+```
+
+与map接收Item不同，filter的判断闭包接收`&Item`，因为判断只需借看元素，通过后仍要把原元素交给下游。因此下例的map输出usize，filter闭包参数为&usize，filter输出仍为usize。若直接对切片的iter过滤，Item是&usize，判断参数才会成为&&usize；这是同一条规则，当前先不使用该写法。
+
+<!-- standalone-example: lazy-filter-take-order -->
+
+```rust
+fn main() {
+    let values = [2_usize, 5, 9, 12];
+    let mut converted = 0_usize;
+    let mut first_matches = values.iter().map(|value| {
+        converted += 1;
+        *value * 2
+    }).filter(|value: &usize| *value >= 10).take(2);
+    assert_eq!(first_matches.next(), Some(10));
+    assert_eq!(first_matches.next(), Some(18));
+    assert_eq!(first_matches.next(), None);
+    assert_eq!(converted, 3);
+
+    converted = 0;
+    let mut matches_in_first = values.iter().map(|value| {
+        converted += 1;
+        *value * 2
+    }).take(2).filter(|value: &usize| *value >= 10);
+    assert_eq!(matches_in_first.next(), Some(10));
+    assert_eq!(matches_in_first.next(), None);
+    assert_eq!(converted, 2);
+    assert_eq!(values, [2, 5, 9, 12]);
+}
+```
+
+第一段先过滤再限制结果数，为产出两个匹配项必须检查前三项；取得第二个结果后不再转换最后一项。第二段先限制检查范围，再过滤这个范围内的项，因此不保证得到两个匹配项。数字参数一样，但顺序表达不同需求；不要把两者当作等价优化。
+
+LogLens的“前N条匹配日志”需要在匹配之后限制数量；错误不是普通的不匹配，后续不能为了使用filter而默默把读取或解析失败过滤掉。这个错误边界留在日志管线迁移时处理，本节不直接改写生产扫描。
+
+复习：用不同数字和阈值，分别预测两种顺序的结果与实际转换次数，再用next和断言验证。先区分元素类型与谓词参数类型，再考虑减少代码。
+
+参考：[Iterator::filter](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.filter)、[Filter源码](https://doc.rust-lang.org/src/core/iter/adapters/filter.rs.html)。
+
+### 9.17 数组map与迭代器map：同名不等于相同执行方式
+
+先备：数组`[T; N]`、`iter`/`into_iter`、闭包与Copy/move。目标：判断转换何时执行、闭包收到值还是引用，以及结果是数组还是迭代器。
+
+数组有自己的固有方法`map`，并不是自动调用了`iter().map`。对`hits: [usize; 4]`：
+
+| 表达式 | 闭包参数 | 返回结果 | 转换时机 |
+| --- | --- | --- | --- |
+| `hits.map(f)` | `usize` | 新数组`[U; 4]` | 正常返回前转换全部4项 |
+| `hits.iter().map(f)` | `&usize` | 产出`U`的迭代器 | 下游请求元素时转换 |
+| `hits.into_iter().map(f)` | `usize` | 产出`U`的迭代器 | 下游请求元素时转换 |
+
+`U`表示闭包返回值的类型。数组map保留长度，但可以改变元素类型。`iter().map`里的参数是引用，是因为iter产出引用，不是因为Iterator::map只能接受引用；它接受的是上游的Item。
+
+以下是省去实现细节的签名示意，不是独立程序；第一段属于数组实现，第二段属于Iterator trait：
+
+```rust
+fn map<F, U>(self, f: F) -> [U; N]
+where
+    F: FnMut(T) -> U;
+
+fn map<B, F>(self, f: F) -> Map<Self, F>
+where
+    Self: Sized,
+    F: FnMut(Self::Item) -> B;
+```
+
+两者都按值接收self，但self的类型不同：前者是数组，后者是迭代器；iter创建的迭代器本身只借用原数组。
+
+<!-- standalone-example: eager-array-versus-lazy-iterator-map -->
+
+```rust
+fn main() {
+    let hits = [3_usize, 7, 12, 15];
+    let mut converted = 0;
+    let doubled: [usize; 4] = hits.map(|item| {
+        converted += 1;
+        item * 2
+    });
+    assert_eq!(doubled, [6, 14, 24, 30]);
+    assert_eq!(converted, 4);
+
+    converted = 0;
+    let mut doubled_iter = hits.iter().map(|item| {
+        converted += 1;
+        *item * 2
+    }).take(2);
+    assert_eq!(doubled_iter.next(), Some(6));
+    assert_eq!(doubled_iter.next(), Some(14));
+    assert_eq!(doubled_iter.next(), None);
+    assert_eq!(converted, 2);
+    assert_eq!(hits, [3, 7, 12, 15]);
+
+    let words = [String::from("retry"), String::from("failed")];
+    let lengths: [usize; 2] = words.map(|word| word.len());
+    assert_eq!(lengths, [5, 6]);
+    // words已移动，不能再使用。闭包的word是拥有所有权的String。
+}
+```
+
+为什么hits还能使用？`usize`实现Copy，所以`[usize; 4]`也实现Copy，按值调用数组map复制了数组值；这不代表map借用了数组。`[String; 2]`不实现Copy，按值调用会移动整个数组。不要由数字数组推断所有数组都不会移动。
+
+与当前实验的联系：即使写成`hits.map(f).into_iter().take(2)`，f也已在数组map阶段转换了全部4项，take不能撤销这些转换；`hits.iter().map(f).take(2)`才是按需转换前两项。需要同长度的新数组可选数组map；需要过滤、提前停止或逐项处理，使用迭代器map。
+
+复习：将数字数组换成String数组，分别说明两种map的闭包参数类型、原数组是否还能用。参考：[数组map](https://doc.rust-lang.org/std/primitive.array.html#method.map)、[Iterator::map](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.map)。
+
 ## 10. 当前尚未系统学习的边界
 
 我们已经使用标准迭代器，但尚未完整学习：
 
 - `Iterator::Item` 已在Countdown指导实现中实践；for接入预测误保留Some、count后不能调用的原因误归于耗尽，均已解释纠正。2026-11-18接入断言已运行通过：先取4后for收集[3,2,1]，独立实例先取4后count为3；仍按指导下完成记录；
 - `iter`、`iter_mut`、`into_iter` 三种遍历实验均已验证；IntoIterator关联类型约束预测曾需要纠正，不能认定独立迁移已通过；
-- 惰性适配器与 `collect`；
-- 最小自定义迭代器Countdown已指导下完成；自定义领域集合及借用遍历留在下一课。
+- 惰性map、take与filter顺序最小模型见§9.14～9.16；普通同步闭包基础见函数页§5～6。结果收集、错误边界与日志管线迁移继续在第7周学习；
+- 最小自定义迭代器Countdown与领域集合LogRecords已指导下完成；不再重复实现，不据此标记独立迁移通过。
 
 按 2026-10-22 的课时重排，系统集合与迭代协议位于第 6 周第 2～5 课，惰性管线迁移位于第 7 周第 1 课；不再另开“第 5 周后置”课程，也不把本页示例当作已掌握证据。
 

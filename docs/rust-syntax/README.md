@@ -25,11 +25,24 @@
 | `fn`、参数、返回类型、方法、关联函数、闭包 `\|x\|` | [函数、方法、关联函数与闭包](functions-methods-closures.md) |
 | `struct`、`enum`、变体字段、`impl`、`self`、`Self` | [Struct、Enum 与实现块](structs-enums-impl.md) |
 | `let pattern: Type = expression`、解构、`_`、`if let`、`let ... else`、match guard、`whole @ Some(_)` | [模式、解构与类型标注](patterns-and-bindings.md) |
+| `match`引用、自动借用绑定、绑定类型与分支结果类型 | [直接匹配引用](patterns-and-bindings.md#71-直接match引用绑定变量是引用不代表分支返回引用) |
+| `ref`、`let ref view`与`let view = &text`、初始化与重新赋值 | [ref与let模式](patterns-and-bindings.md#72-ref的位置let也使用模式两种借用写法怎样对应) |
+| `Ok(a)`新绑定、`&(A, B)`与`(&A, &B)`、filter借用边界 | [元组的两种引用形式](patterns-and-bindings.md#73-oka不是向已有变量赋值元组引用与引用元组) |
 | `Option<T>`、`Result<T, E>`、`map` / `map_or` / `map_or_else`、`map_err`、`and_then`、`or_else`、跨类型转换、`?` | [`Option` / `Result` 与控制流](option-result-control-flow.md) |
 | `mod`、`use`、`crate::`、`self::`、`super::`、`pub(crate)` | [Crate、模块、路径与可见性](crates-modules-paths-visibility.md) |
 | `trait`、`impl Trait for Type`、`T: Trait`、`&impl Trait`、`&dyn Trait`、`Box<dyn Trait>` | [Trait、实现与分发](traits-implementations-dispatch.md) |
+| `trait Child: Parent`、supertrait约束、Fn系列实现关系 | [父trait要求与实现来源](traits-implementations-dispatch.md#21-supertrait要求已有能力不是自动生成实现) |
 | `fn f<T>()`、`impl<Left, Right>`、`::<u64>`、`<'a, T>` | [泛型参数、类型推断与 turbofish](generic-arguments-and-inference.md) |
 | `.lines()`、`for x in ...`、`.enumerate()`、迭代器、为何 for 外不必写 mut、同名 `let` | [迭代、循环与变量遮蔽](iteration-loops-shadowing.md) |
+| 迭代器 `.map()`、转换何时执行、`FnMut(Item) -> B` 最小模型 | [惰性 map 与 next](iteration-loops-shadowing.md#914-惰性-map建立转换规则不等于执行转换) |
+| 数组`.map()`与`.iter().map()`、立即转换与惰性转换、Copy与移动 | [数组map与迭代器map](iteration-loops-shadowing.md#917-数组map与迭代器map同名不等于相同执行方式) |
+| 闭包修改外部计数、捕获与执行时机、`FnMut` | [闭包捕获可变状态](functions-methods-closures.md#61-闭包捕获可变状态统计实际转换次数) |
+| 复用闭包、阶段间重置计数、把捕获改为参数 | [可复用转换与显式计数参数](functions-methods-closures.md#63-复用转换闭包把计数器从捕获改为参数) |
+| `Fn`、`FnMut`、`FnOnce`、`move`与重复调用 | [捕获方式与调用能力](functions-methods-closures.md#64-fnfnmutfnonce捕获方式与调用能力是两件事) |
+| 闭包值与参数、`mut f: F`与`f: &mut F`、map如何保存并调用闭包 | [闭包首读](functions-methods-closures.md#51-闭包值显式参数与捕获环境)、[调用权限](functions-methods-closures.md#64-fnfnmutfnonce捕获方式与调用能力是两件事) |
+| `move`的用途、借用离开作用域、克隆返回值与移出捕获值 | [move与数据所有权](functions-methods-closures.md#65-move让闭包拥有需要的数据) |
+| `.take(n)`、前N项、提前停止与转换次数 | [take限制迭代次数](iteration-loops-shadowing.md#915-take最多产出n项) |
+| `.filter(...)`、谓词的`&Item`、先过滤或先限制数量 | [filter与take的顺序](iteration-loops-shadowing.md#916-filter与take匹配项数量不等于原始输入数量) |
 | `println!`、`format!`、`vec!`、`#[test]`、`#[cfg(test)]`、`#[derive(...)]` | [宏、属性与测试语法](macros-attributes-testing.md) |
 | `Debug`、`PartialEq`、`Eq`、`Clone`、`Copy`、`Default` | [常见派生 Trait 与比较语义](common-derived-traits.md) |
 | `Type::new()`、`value.method()`、`as_str()`、trait 方法为何需要 `use` | [路径调用、方法解析与转换](method-resolution-and-conversions.md) |
@@ -57,7 +70,7 @@
 - Cargo 属于构建工具知识，不是 Rust 语言语法；为集中复习，本目录另设独立的[构建系统教案](cargo-build-system.md)，统一维护运行、测试、质量检查、依赖与后续打包发布用法。
 - VS Code、CodeLLDB 和 RustRover 配置属于开发环境知识。
 - 所有权和生命周期已有独立教案；本目录只链接它们，避免维护互相冲突的重复解释。
-- 集合与迭代协议已有基础内容，惰性管线与 `Fn` 系列 Trait 的完整规则仍待后续系统学习；异步、并发、unsafe 等不属于这套基础语法材料的完整覆盖范围。文档更新不代表个人掌握状态更新。
+- 集合、迭代协议与普通同步闭包已有基础内容；闭包首读按函数页§5、§6正文、§6.4～6.6，再读计数应用§6.1～6.3。惰性日志管线仍在迁移；异步闭包、复杂捕获精度、并发、unsafe等不属于当前基础部分的完整覆盖范围。文档更新不代表个人掌握状态更新。
 
 ## 维护规则
 
