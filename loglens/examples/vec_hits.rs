@@ -33,6 +33,14 @@ fn main() {
     owned_iteration();
 
     custom_iteration();
+
+    lazy_map_counts();
+
+    closure_owned_text();
+
+    take_limits();
+
+    filter_take_order();
 }
 
 fn count_at_or_after(hits: &[usize], min: usize) -> usize {
@@ -139,4 +147,133 @@ fn custom_iteration() {
     let mut for_count = Countdown { remaining: 4 };
     assert_eq!(Some(4), for_count.next());
     assert_eq!(3, for_count.count());
+}
+
+fn lazy_map_counts() {
+    let hits = [3_usize, 7, 12];
+    let mut converted = 0;
+    {
+        let _no_run = hits.iter().map(|item| {
+            converted += 1;
+            *item * 2
+        });
+        assert_eq!(converted, 0);
+    }
+    {
+        let mut iter_two = hits.iter().map(|item| {
+            converted += 1;
+            *item * 2
+        });
+        assert_eq!(iter_two.next(), Some(6));
+        assert_eq!(iter_two.next(), Some(14));
+        assert_eq!(converted, 2);
+    }
+    {
+        converted = 0;
+        let mut iter_four = hits.iter().map(|item| {
+            converted += 1;
+            *item * 2
+        });
+        assert_eq!(iter_four.next(), Some(6));
+        assert_eq!(iter_four.next(), Some(14));
+        assert_eq!(iter_four.next(), Some(24));
+        assert_eq!(iter_four.next(), None);
+
+        assert_eq!(converted, 3);
+    }
+    assert_eq!(hits, [3_usize, 7, 12]);
+}
+
+fn closure_owned_text() {
+    let retry_closure = {
+        let text = String::from("retry");
+        move || text.clone()
+    };
+    let mut first = retry_closure();
+    let second = retry_closure();
+    first.push_str(" done");
+    let third = retry_closure();
+    assert_eq!(first, "retry done".to_string());
+    assert_eq!(second, "retry".to_string());
+    assert_eq!(third, "retry".to_string());
+}
+
+fn take_limits() {
+    let hits = [3_usize, 7, 12];
+    {
+        let mut converted = 0;
+        let multi_two_only_two = |item: &usize| {
+            converted += 1;
+            *item * 2
+        };
+        let mut maps = hits.iter().map(multi_two_only_two).take(0);
+        assert_eq!(maps.next(), None);
+        assert_eq!(converted, 0);
+    }
+
+    {
+        let mut converted = 0;
+        let multi_two_only_two = |item: &usize| {
+            converted += 1;
+            *item * 2
+        };
+        let mut maps = hits.iter().map(multi_two_only_two).take(2);
+        assert_eq!(maps.next(), Some(6));
+        assert_eq!(maps.next(), Some(14));
+        assert_eq!(maps.next(), None);
+
+        assert_eq!(converted, 2);
+    }
+
+    {
+        let mut converted = 0;
+        let multi_two_only_two = |item: &usize| {
+            converted += 1;
+            *item * 2
+        };
+        let mut maps = hits.iter().map(multi_two_only_two).take(5);
+        assert_eq!(maps.next(), Some(6));
+        assert_eq!(maps.next(), Some(14));
+        assert_eq!(maps.next(), Some(24));
+        assert_eq!(maps.next(), None);
+        assert_eq!(maps.next(), None);
+        assert_eq!(converted, 3);
+    }
+    assert_eq!(hits, [3_usize, 7, 12]);
+}
+
+fn filter_take_order() {
+    let hits = [3_usize, 7, 12, 15];
+    {
+        let mut converted: usize = 0;
+        let mut filter_take_2 = hits
+            .iter()
+            .map(|item| {
+                converted += 1;
+                *item * 2
+            })
+            .filter(|item| *item >= 14)
+            .take(2);
+        assert_eq!(filter_take_2.next(), Some(14));
+        assert_eq!(filter_take_2.next(), Some(24));
+        assert_eq!(filter_take_2.next(), None);
+        assert_eq!(converted, 3);
+    }
+    {
+        let mut converted: usize = 0;
+        let mut take_2_filter = hits
+            .iter()
+            .map(|item| {
+                converted += 1;
+                *item * 2
+            })
+            .take(2)
+            .filter(|item| *item >= 14);
+        assert_eq!(take_2_filter.next(), Some(14));
+        assert_eq!(take_2_filter.next(), None);
+        assert_eq!(take_2_filter.next(), None);
+
+        assert_eq!(converted, 2);
+    }
+    assert_eq!(hits, [3, 7, 12, 15]);
 }

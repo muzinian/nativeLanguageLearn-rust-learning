@@ -10,7 +10,7 @@ mod timestamp;
 use crate::cli::{CliAction::Help, CliAction::Run, CliOptions};
 use crate::config::{ConfigError, resolve_ignore_case};
 use crate::matcher::{AndFilter, Filter, KeywordFilter, LogLevelFilter, TimeRangeFilter};
-use crate::model::LogLevel;
+use crate::model::{LogLevel, LogRecord};
 use crate::parser::{LogParseError, parse_log_line};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -124,44 +124,95 @@ fn print_help() {
 }
 
 fn scan_log(path: &str, filter: &impl Filter) -> Result<(), AppError> {
+    scan_log_with_limit(path, filter, None)
+}
+
+fn scan_log_with_limit(
+    path: &str,
+    filter: &impl Filter,
+    max_matches: Option<usize>,
+) -> Result<(), AppError> {
     let file = File::open(path).map_err(|source| AppError::ReadFile {
         path: path.to_string(),
         source,
     })?;
     let reader = BufReader::new(file);
+    let parsed_lines = reader
+        .lines()
+        .enumerate()
+        .map(|(index, line)| -> Result<(String, LogRecord), AppError> {
+            let line = line.map_err(|err| AppError::ReadFile {
+                path: path.to_string(),
+                source: err,
+            })?;
+            match parse_log_line(&line) {
+                Ok(record) => Ok((line, record)),
+                Err(source) => Err(AppError::ParseLine {
+                    line_number: index + 1,
+                    content: line,
+                    source,
+                }),
+            }
+        })
+        .filter(|item| match item {
+            Ok((text, record)) => filter.matches(text, record),
+            Err(_) => true,
+        })
+        .take(max_matches.unwrap_or(usize::MAX));
+
     let mut matched_count = 0;
     let mut info_count = 0;
     let mut warn_count = 0;
     let mut error_count = 0;
-
-    for (index, line) in reader.lines().enumerate() {
-        let line = line.map_err(|source| AppError::ReadFile {
-            path: path.to_string(),
-            source,
-        })?;
-        match parse_log_line(&line) {
-            //改写为 cargo clippy 推荐方式，但是注意此时要注意，增加下面的 Some/Ok(_)
-            //这里 Some/Ok 和 if 组成一起，所以，如果匹配到了 Some/Ok(record)，但是 ide 对于 if 这边提示有未匹配上的 arm，说明是一个没有匹配上的 Some/Ok 逻辑，因此要有一个 Some/Ok(_) 承接这个分支，或者给 None/Err 改成 _ 。
-            Ok(record) if filter.matches(&line, &record) => {
-                matched_count += 1;
-                match record.level {
-                    LogLevel::Info => info_count += 1,
-                    LogLevel::Warn => warn_count += 1,
-                    LogLevel::Error => error_count += 1,
-                }
-                println!("{line}")
-            }
-            Ok(_) => {}
-            Err(source) => {
-                return Result::Err(AppError::ParseLine {
-                    line_number: index + 1,
-                    content: line,
-                    source,
-                });
-            }
+    for parsed in parsed_lines {
+        let (text, record) = parsed?;
+        matched_count += 1;
+        match record.level {
+            LogLevel::Error => error_count += 1,
+            LogLevel::Info => info_count += 1,
+            LogLevel::Warn => warn_count += 1,
         }
+        println!("{text}")
     }
     println!("matched: {matched_count}");
     println!("INFO: {info_count},WARN: {warn_count},ERROR: {error_count}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scan_log_with_limit;
+    use crate::{AppError, KeywordFilter};
+
+    #[test]
+    fn invalid_in_first_line() {
+        let path = "fixtures/limit-0.log";
+        let keyword_filter = KeywordFilter::new("retry".to_string(), true);
+        let result = scan_log_with_limit(path, &keyword_filter, Some(0));
+        assert!(matches!(result, Ok::<(), AppError>(())));
+    }
+
+    #[test]
+    fn one_unmatch_line_in_two_matched_line() {
+        let path = "fixtures/limit-match-2.log";
+        let keyword_filter = KeywordFilter::new("retry".to_string(), true);
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2));
+        assert!(matches!(result, Ok::<(), AppError>(())));
+    }
+
+    #[test]
+    fn one_matched_line_before_invalid() {
+        let path = "fixtures/limit-parse-error-before-2.log";
+        let keyword_filter = KeywordFilter::new("retry".to_string(), true);
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2));
+        assert!(matches!(result, Err(AppError::ParseLine { .. })));
+    }
+
+    #[test]
+    fn two_matched_line_before_invalid() {
+        let path = "fixtures/limit-parse-error-after-2.log";
+        let keyword_filter = KeywordFilter::new("retry".to_string(), true);
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2));
+        assert!(matches!(result, Ok::<(), AppError>(())));
+    }
 }
