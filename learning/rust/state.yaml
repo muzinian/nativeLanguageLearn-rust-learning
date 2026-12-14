@@ -1,29 +1,36 @@
 schema_version: 1
-updated_on: "2026-12-08"
+updated_on: "2026-12-14"
 language: Rust
 plan: RUST_TEACHING_PLAN.md
-plan_version: v1.4
+plan_version: v2.0
 summary: LEARNING_PROGRESS.md
 evidence_record: learning/rust/sessions/2026-11-05-cli-acceptance.md
 
 budget:
-  total_planned_slots: 80
-  weeks: 16
+  total_planned_slots: 105
+  original_slots: 80
+  additional_slots: 25
+  weeks: 21
   slots_per_week: 5
   minutes_per_slot: [60, 120]
   historical_actual_minutes: null
   historical_timing_note: "没有完整计时，不将前五周追认为恰好 25 次课；不补排已完成专题。"
-  remaining_slot_range: [31, 80]
-  remaining_slots_including_in_progress: 50
+  remaining_slot_range: [32, 105]
+  remaining_original_range: [32, 80]
+  remaining_additional_range: [S01, S25]
+  schedule: "RUST_TEACHING_PLAN.md#syntax-schedule"
+  numbering: "remaining_slot_range 按执行次序计。plan_slot 保留原课或 S 课标识，按周历取下一课，不能直接加一。"
+  remaining_slots_including_in_progress: 74
   remaining_actual_hours: null
+  supplementary_timing_note: "新增25次，每次建议60～120分钟。执行周按5次计算。原32已开始，保留必要续讲与真实时长，未知不回填。"
 
 current:
-  unit: lazy-iterator-pipeline
-  plan_slot: 31
+  unit: text-output-and-library-boundary
+  plan_slot: 32
   plan_week: 7
-  plan_lesson: 1
+  plan_lesson: 2
   phase: guided-practice
-  mode: 前N条管线指导练习已验收；下一步输出边界导入
+  mode: 默认方法设备实验已指导验收；接续Error来源借用实验
   observed_git_branch: rust-learning-week-07
   latest_code_commit: "8993a6c"
   latest_code_commit_note: "2026-12-08 第7周第1课代码、实验和四个边界测试夹具已本地提交；本次仅请求提交，未推送，不代表第7周结束。"
@@ -40,9 +47,60 @@ current:
   filter_acceptance_evidence: "2026-12-08 学习者已移除filter分支的两处return；Ok匹配、Err保留与外层parsed?均正确。fmt、check、全目标151项测试（104单元+32集成+15示例测试）、全目标严格Clippy通过。未修改学习者源码，按指导下完成记录，尚未验收数量限制。"
   limit_implementation_evidence: "2026-12-08 学习者实现scan_log_with_limit，原入口传None，filter之后take，外层?保留错误传播；走读未发现逻辑错误。fmt、全目标check、151项测试、全目标严格Clippy通过。现有调用仅覆盖None，未验证Some(0)、Some(2)、额度前后错误；不能据现有门禁认定有限上限完整验收。未修改源码。"
   limit_acceptance_evidence: "2026-12-08 四个夹具与测试已完成；matches!改为检查result，额度前错误断言ParseLine。fmt、全目标check、155项测试（108单元+32集成+15示例测试）、全目标严格Clippy全部通过；串行nocapture观察四场景输出符合预期。要求检查0项阻塞问题，规范0项问题。现有断言未自动验证文本与计数，作为下一课输出边界的验证目标，不宣称这部分已自动覆盖。按指导下完成验收，未证明独立迁移能力，未修改源码。"
-  next_action: "进入计划槽位32（第7周第2课）的输出边界导入：从扫描函数绑定println导致难以断言文本的问题出发，先讨论由谁提供输出目标，再介绍所需Write语法与写入失败传播；之后按计划处理库入口，不新增课时。"
+  output_boundary_prediction: "2026-12-08 学习者明确说明应由调用者提供输出目标，扫描函数不判断是否处于测试环境。仅有职责判断证据；Write输出实验与工程接入尚未完成。"
+  write_output_evidence: "2026-12-09 write_output.rs使用可变借用连续写入retry和failed，并断言完整字节retry\\nfailed\\n。示例运行成功、无标准输出；fmt、全目标check、155项测试、全目标严格Clippy均通过。此前学习者正确预测追加内容。按指导下完成记录，未修改源码，未证明独立迁移能力。"
+  write_failure_prediction: "2026-12-09 学习者选择写入失败后停止，理由是后续可能继续失败；教师补充这不是必然性保证，而是当前失败即返回契约，不回滚已写内容。WriteOutput保留source，约定退出码4，不改变既有1/2/3。"
+  output_integration_review: "2026-12-09 scan_log提供Stdout，核心接收&mut impl Write，三处写入通过write_line映射WriteOutput并用?传播；main退出码4与帮助测试已接入。fmt、全目标check、155项测试、全目标严格Clippy及write_output示例通过。四个扫描测试仍只断言Result，缺完整output字节断言；README把4写为解析输出错误，应改为输出写入失败。可选删除旧注释代码；两处format临时字符串安全，不作性能阻塞。未修改源码，未验收输出接入。"
+  output_integration_acceptance: "2026-12-09 四个扫描测试已增加完整output字节断言，与夹具一致；README4改为输出写入失败。fmt、全目标check、155项测试、全目标严格Clippy通过；规范0项硬性问题，要求0项阻塞问题，旧注释仍仅为可选清理。按指导下完成验收，未修改源码。"
+  write_failure_acceptance: "2026-12-09 FailingWriter的write返回带固定消息的io::Error，flush返回Ok；两条测试分别验证首条匹配行写入失败和Some(0)统计写入失败，均匹配WriteOutput并通过guard检查source消息。定向2项测试及全套157项测试（110单元、32集成、15示例测试）、fmt、全目标check、全目标严格Clippy通过。指导下完成，未证明全部部分写入/flush故障覆盖，未修改源码。"
+  display_prediction_evidence: "2026-12-09 学习者正确回答错误说明成功写出时fmt返回Ok；教师进一步澄清Display/Debug实际调用各自fmt、通过Formatter写到目标、可变接收者不等于任意函数调用都要mut。仅记录指导下理解与预测，不认定实现完成。"
+  display_review_evidence: "2026-12-10 AppError四变体Display按共享引用匹配，write!尾表达式传播格式化结果，保留原文案与source:?；main保持原样。Usage/ReadFile两项固定文本断言通过。规范审查无问题，要求审查发现两测试均仅格式化一次，缺约定的同一错误值重复格式化断言。fmt、全目标check、159项测试（112单元、32集成、15示例测试）、全目标严格Clippy均通过。未修改源码，缺项属于验收证据而非实现错误。"
+  display_acceptance_evidence: "2026-12-10 两个测试已分别对同一error连续format两次，保留固定文本断言并验证结果相等，无重建或clone。Display未改变；规范与要求复核均无问题。fmt、全目标check、159项测试、全目标严格Clippy再次全通过。按指导下完成验收，未修改源码，不认定独立迁移掌握。"
+  main_display_acceptance: "2026-12-10 main统一eprintln一次并exit一次，先按变体求exit_code再显示，与指导目标等价；match err仅使用{..}未移出字段，后续使用合法。四错误码与文本保持。规范和要求复核无问题；fmt、全目标check、159项测试、全目标严格Clippy通过。未修改源码，按指导下完成验收。"
+  error_source_prediction: "2026-12-10 学习者正确指出Usage没有已保存的下层错误、WriteOutput的source是下层错误；正确判断不能销毁外层错误后继续使用借出的下层引用。教师澄清外层source字段拥有下层错误，返回引用不拥有被引用对象；按反馈补讲+作为约束连接符、类型'static约束与借用期不同，以及drop是按值接收的普通函数。未把预测正确记为实现完成。"
+  static_bound_clarification: "2026-12-10 学习者进一步追问两种'static是否同义，并提出数据全由自己管理的模型；教师修正为自己拥有不含短期借用的数据或携带静态借用均可，局部String的类型约束与对它的借用有效期不同。按要求补入生命周期§12.2及Error模型交叉链接；用户表示理解不等于独立迁移证据。"
+  foundation_reconciliation: "2026-12-10按用户授权修正计划与教案：默认方法在count文档中出现过，但没有声明/复用/覆盖的教学闭环；本次补参考、独立例子和验收入口，不据文档验证升级个人能力。组合/委托与实现来源归档；后续先修检查见计划5.7，课程仍80槽位，当前32，含当前剩49。"
+  trait_defaults_acceptance: "2026-12-11 对话与loglens/examples/trait_defaults.rs：学习者正确预测覆盖与缺少必需方法的结果，完成Sensor复用默认label、Camera覆盖label，两条main断言实际运行通过；fmt、全目标check、159项测试、全目标严格Clippy通过。按指导下完成记录，不证明独立迁移。"
+  blanket_implementation_evidence: "2026-12-11 对话：正确预测Named约束满足后label输出[A01]并指出来自通用实现；在Error空impl问题中将默认方法称为通用实现，教师已纠正并补Trait教案2.3。只有预测与纠错证据，不登记独立实现或迁移掌握。"
+  error_source_review_evidence: "2026-12-11前序走读：error_source.rs已覆盖source并借出持有的io::Error，断言底层文本和外层错误可继续使用；示例与工程门禁通过。两处文案建议待复核，空impl阶段的None行为未从当前文件独立验证。本次计划调整未重新执行代码门禁，不认定独立迁移或项目Error接入完成。"
+  next_action: "原32只复核 error_source.rs 的两处文案、空实现 None 和默认方法来源。之后 S01 单元结构体与 impl dyn Trait → S02 元组结构体及类型别名 → S03 项目 Error 与转换 → S04 库入口及 v0.3 → S05 清理 → 33 线程。按执行周历继续，不重复已过练习。"
+  execution_position: 32
+  next_lesson_id: S01
+
+teaching_preparation:
+  reconciled_on: "2026-12-14"
+  record: learning/rust/sessions/2026-12-14-syntax-schedule.md
+  checklist: "RUST_TEACHING_PLAN.md §3.1、§5.7～5.8；执行课次 → 原归属 → 最小先修 → 对应教案与验收。"
+  learner_capability_changes: false
+  current_gaps:
+    - id: trait-default-methods
+      slot: 32
+      evidence: "原为教师先修缺口；2026-12-11设备标签指导实验与预测已完成，见current.trait_defaults_acceptance；尚无独立迁移证据。"
+      action: "不重排设备实验；在错误来源实验复用默认方法与覆盖规则。"
+    - id: trait-implementation-sources
+      slot: 32
+      evidence: "2026-12-11已解释默认方法与通用实现并正确预测通用实现结果；Error语境仍发生术语混淆，已即时纠正。"
+      action: "在Error空impl及覆盖source时定点验证，不重考全部Fn和trait来源。"
+    - id: composition-versus-inheritance
+      slot: 32
+      evidence: "近期对话追问结构体继承、trait约束与Go式提升；组合过滤器已有实现证据。"
+      action: "归档独立例和现有项目映射，只补概念连接，不要求重构或重写。"
+  upcoming_checks:
+    - "32复核 → S01 完成三种impl区分、对象工具方法、生命周期边界，留足独立小例时间。"
+    - "S02～S04分别完成包装和别名、项目Error应用与转换、库公开边界。S05在33之前，S06在35之前。"
+    - "33、38～39：线程业务Err与panic、展开/终止/正常退出和资源清理。"
+    - "35、37：Deref调用、Rc/Arc/Weak、运行时借用与同步的不同保证。"
+    - "37：选择Atomic实现时先说明所用Ordering及复合操作边界。"
+    - "S16 → 41 → S17 → 42～44，创建、等待和轮询先于处理器与跨await约束。"
+    - "52：索引接口中介绍AsRef/Borrow，替换同构集合示范；不强制把具体接口泛型化。"
+    - "54：Cow借用/拥有两条路径与复制条件；69仅按实际分配热点复用，不强制改造。"
+    - "S22预讲，73独立编写简单macro_rules!。高阶C-01核对实际证据。"
+  budget_rule: "v2.0从原32接续，新增教学占独立课时，不占10分钟复习预算，不前移到已结束的课次。原32和33的教学及训练均保留。"
 
 teaching_preferences:
+  - "2026-12-14：已过去课程的漏讲内容按先修插入后续课次，明确说明原归属。同步维护对应专题的规则、示例、练习和导航。可增加必要课时，不倒回旧周。"
+  - "2026-12-11：学习质量优先；impl dyn Trait放在第7周第2课Error/source之后，不放到第3课挤占线程教学，不压缩原有内容，也不以10～15分钟硬截止代替理解和验收。"
+  - "2026-12-10：每个后续课次必须在使用新机制前核对计划5.7的先修清单；文档提及/API用过不等于正式讲过。漏讲记为教师准备缺口，不归因学生遗忘；材料补齐不自动改变掌握状态。"
   - "2026-12-08：每完成一周并准备进入下一周时，先检查变更、执行质量门禁并提交当周代码与学习文档，再按既有周末规则推送和确认远端，最后才切换新周分支与继续课程。检查或提交失败时不得跳过；同一周内按用户要求做阶段提交，不把阶段提交当作整周完成。"
   - "2026-12-01：新概念按具体问题→已知知识桥接→最小语法→完整小例子逐步执行→术语与规则→单一变化练习组织；不得以术语分类表替代概念建立。"
   - "2026-12-01：讲解前检查先备概念，区分已介绍和已证明理解；首次出现的语法必须解释位置、组成、作用。涉及接收、持有、消费、借用时明确主体、对象与发生阶段；区分用户写出的代码、编译器自动实现、教学近似模型与运行时行为。"
@@ -201,4 +259,4 @@ validation:
   counts_are_mastery_evidence: false
 
 review_queue: learning/rust/review-queue.yaml
-resume_rule: "先读 current 与当前 diff，再继续未完成项；不按历史下一课或旧考试任务恢复。"
+resume_rule: "先读 current、teaching_preparation 与当前 diff，再继续未完成项；核对计划5.7先修检查，不按历史下一课或旧考试任务恢复。默认方法指导验证未完成前不跳到项目Error实现。"

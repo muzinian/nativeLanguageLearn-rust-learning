@@ -1,16 +1,29 @@
 schema_version: 1
-updated_on: "2026-10-22"
-policy: "RUST_TEACHING_PLAN.md 第 8 节；每课最多 10 分钟、两个小能力点，不追加课时。"
+updated_on: "2026-12-14"
+policy: "RUST_TEACHING_PLAN.md 第 8 节；专门复习最多10分钟、两个小能力点。S课单独计时，教师未讲的内容不入遗忘队列。"
 active: []
-initialization_note: "本次为状态校准，没有新增独立或延迟测验；不将全部旧知识登记为待复习，也不批量宣告稳定退出。"
+initialization_note: "本次补齐教学准备，没有新增独立或延迟测验；默认方法是先修教学缺口，不登记成学习者遗忘。active仍为空，不批量造复习日期或宣告稳定退出。"
 prerequisite_checks:
-  - skill_id: iterator-collection-boundary
-    integrate_into_slot: 26
-    trigger: "继续现有 CLI 单元测试时"
-    action: "通过本来就要完成的测试调试，确认 Vec 与 Iterator 的区别和消费操作；缺少模型才补最小解释。"
+  - skill_id: trait-object-inherent-methods
+    integrate_into_slot: S01
+    original_slot: 32
+    trigger: "Error/source之后、错误转换之前"
+    status: "已口头介绍用途，待完整教学与指导验证"
+    evidence: "2026-12-11用户追问impl dyn Error的用途，并明确要求补入计划、保留原有内容、质量优先；无该小例实现或迁移证据。"
+    action: "先讲语法与用途，再通过自定义trait的小例区分三种impl，验证对象工具方法调用及生命周期边界；不要求实现downcast或unsafe。"
+    reason: "这是新增教学单元而非限时复习题；归属原7.2，执行于32的来源复核后，不占用33线程课，不压缩原有讲解、练习和验收。需要时续讲并记录实际用时。"
+  - skill_id: trait-default-methods
+    integrate_into_slot: 32
+    trigger: "继续Error::source之前"
+    status: "指导验证已完成，接续应用"
+    evidence: "2026-12-11 trait_defaults.rs默认/覆盖两条断言与全目标门禁通过；对话能解释必需方法与覆盖。实现来源的术语仍需在Error实验定点复核，不重复设备练习。"
+    action: "使用独立错误来源实验验证空impl与覆盖source的区别，不重新安排设备标签变体。"
     extra_exercise: false
-    reason: "此前讨论过 count，当前测试正在使用迭代器参数；先核实机制，不将编辑中错误当成已确认薄弱点。"
+    reason: "count文档虽提及默认实现，近期对话仍暴露先修教学缺口；替换本课同构练习，不另加作业。后续预讲检查统一见计划5.7。"
 historical_tasks:
+  - task: slot-26-iterator-prerequisite
+    decision: "原槽位26触发条件已过，不再作为当前待办；不据此宣称稳定掌握。"
+    evidence: "2026-11-05 CLI接入验收及2026-11-30集合实现记录；后续只根据新任务中的具体机制证据复用或补修。"
   - task: week-01-closed-book-rebuild
     decision: "已完成，不重复安排。"
     evidence: "LEARNING_PROGRESS.md 历史间隔复测记录；week-01-recall-2 的对话验收。"
