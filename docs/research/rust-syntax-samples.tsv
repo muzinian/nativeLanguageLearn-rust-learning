@@ -1,0 +1,175 @@
+语法或写法	命中包数	包及版本	src 下的相对路径	语法节点起始行	该包命中节点数
+where 子句	8	anyhow-1.0.104	fmt.rs	76	69
+where 子句	8	bytes-1.12.1	loom.rs	11	26
+where 子句	8	chrono-0.4.45	lib.rs	620	126
+where 子句	8	http-1.5.0	request.rs	227	61
+where 子句	8	indexmap-2.14.2	lib.rs	154	341
+where 子句	8	regex-1.13.1	builders.rs	61	7
+where 子句	8	serde_json-1.0.154	de.rs	42	377
+where 子句	8	tokio-1.54.1	fs/mod.rs	324	308
+?Sized	8	anyhow-1.0.104	ptr.rs	8	18
+?Sized	8	bytes-1.12.1	bytes.rs	908	8
+?Sized	8	chrono-0.4.45	format/formatting.rs	112	11
+?Sized	8	http-1.5.0	header/map.rs	1513	4
+?Sized	8	indexmap-2.14.2	map.rs	809	46
+?Sized	8	regex-1.13.1	regex/bytes.rs	2632	4
+?Sized	8	serde_json-1.0.154	map.rs	86	119
+?Sized	8	tokio-1.54.1	io/seek.rs	25	239
+<… as …>::	6	bytes-1.12.1	bytes.rs	808	10
+<… as …>::	6	chrono-0.4.45	date.rs	467	13
+<… as …>::	6	http-1.5.0	request.rs	229	20
+<… as …>::	6	indexmap-2.14.2	serde.rs	94	6
+<… as …>::	6	serde_json-1.0.154	value/de.rs	655	2
+<… as …>::	6	tokio-1.54.1	task/coop/unconstrained.rs	20	1
+独立 type 别名	7	anyhow-1.0.104	lib.rs	419	1
+独立 type 别名	7	chrono-0.4.45	format/parse.rs	378	6
+独立 type 别名	7	http-1.5.0	extensions.rs	6	3
+独立 type 别名	7	indexmap-2.14.2	set.rs	33	4
+独立 type 别名	7	regex-1.13.1	regex/bytes.rs	2139	2
+独立 type 别名	7	serde_json-1.0.154	io/core.rs	28	31
+独立 type 别名	7	tokio-1.54.1	net/addr.rs	21	33
+类型参数默认值	5	anyhow-1.0.104	lib.rs	468	2
+类型参数默认值	5	http-1.5.0	header/map.rs	81	2
+类型参数默认值	5	indexmap-2.14.2	map.rs	93	2
+类型参数默认值	5	serde_json-1.0.154	ser.rs	17	1
+类型参数默认值	5	tokio-1.54.1	sync/mutex.rs	209	4
+显式 self 类型	3	http-1.5.0	extensions.rs	292	2
+显式 self 类型	3	indexmap-2.14.2	map/slice.rs	42	6
+显式 self 类型	3	tokio-1.54.1	fs/file.rs	650	302
+fn 指针类型	4	anyhow-1.0.104	error.rs	723	7
+fn 指针类型	4	bytes-1.12.1	bytes.rs	115	7
+fn 指针类型	4	chrono-0.4.45	format/parse.rs	378	1
+fn 指针类型	4	tokio-1.54.1	runtime/jspi.rs	50	9
+const 参数	5	chrono-0.4.45	weekday_set.rs	28	3
+const 参数	5	indexmap-2.14.2	map.rs	951	11
+const 参数	5	regex-1.13.1	regex/bytes.rs	1857	4
+const 参数	5	serde_json-1.0.154	value/from.rs	186	1
+const 参数	5	tokio-1.54.1	macros/join.rs	234	5
+for<'a> 绑定	2	serde_json-1.0.154	read.rs	529	1
+for<'a> 绑定	2	tokio-1.54.1	runtime/task/trace/mod.rs	121	1
+pub use	8	anyhow-1.0.104	nightly.rs	10	8
+pub use	8	bytes-1.12.1	lib.rs	80	11
+pub use	8	chrono-0.4.45	lib.rs	516	60
+pub use	8	http-1.5.0	lib.rs	184	20
+pub use	8	indexmap-2.14.2	lib.rs	128	16
+pub use	8	regex-1.13.1	lib.rs	1361	5
+pub use	8	serde_json-1.0.154	de.rs	22	17
+pub use	8	tokio-1.54.1	fuzz.rs	1	59
+use 重命名	6	anyhow-1.0.104	lib.rs	273	3
+use 重命名	6	chrono-0.4.45	naive/mod.rs	29	2
+use 重命名	6	indexmap-2.14.2	map.rs	32	5
+use 重命名	6	regex-1.13.1	bytes.rs	95	1
+use 重命名	6	serde_json-1.0.154	map.rs	289	4
+use 重命名	6	tokio-1.54.1	fs/file.rs	23	44
+非 doc 内部属性	8	anyhow-1.0.104	lib.rs	210	6
+非 doc 内部属性	8	bytes-1.12.1	lib.rs	1	3
+非 doc 内部属性	8	chrono-0.4.45	lib.rs	504	10
+非 doc 内部属性	8	http-1.5.0	lib.rs	156	1
+非 doc 内部属性	8	indexmap-2.14.2	lib.rs	1	8
+非 doc 内部属性	8	regex-1.13.1	lib.rs	1346	6
+非 doc 内部属性	8	serde_json-1.0.154	lib.rs	304	8
+非 doc 内部属性	8	tokio-1.54.1	lib.rs	1	60
+cfg 属性	8	anyhow-1.0.104	fmt.rs	43	101
+cfg 属性	8	bytes-1.12.1	lib.rs	76	40
+cfg 属性	8	chrono-0.4.45	lib.rs	509	330
+cfg 属性	8	http-1.5.0	lib.rs	159	22
+cfg 属性	8	indexmap-2.14.2	lib.rs	104	38
+cfg 属性	8	regex-1.13.1	lib.rs	1354	7
+cfg 属性	8	serde_json-1.0.154	de.rs	4	313
+cfg 属性	8	tokio-1.54.1	lib.rs	498	966
+cfg_attr 属性	7	anyhow-1.0.104	lib.rs	210	8
+cfg_attr 属性	7	bytes-1.12.1	lib.rs	7	6
+cfg_attr 属性	7	chrono-0.4.45	lib.rs	506	55
+cfg_attr 属性	7	indexmap-2.14.2	lib.rs	100	15
+cfg_attr 属性	7	regex-1.13.1	lib.rs	1348	2
+cfg_attr 属性	7	serde_json-1.0.154	de.rs	25	24
+cfg_attr 属性	7	tokio-1.54.1	lib.rs	20	174
+inline 属性	8	anyhow-1.0.104	lib.rs	649	9
+inline 属性	8	bytes-1.12.1	lib.rs	93	132
+inline 属性	8	chrono-0.4.45	date.rs	75	378
+inline 属性	8	http-1.5.0	method.rs	170	241
+inline 属性	8	indexmap-2.14.2	lib.rs	140	57
+inline 属性	8	regex-1.13.1	pattern.rs	31	134
+inline 属性	8	serde_json-1.0.154	de.rs	676	340
+inline 属性	8	tokio-1.54.1	net/udp.rs	1883	190
+must_use 属性	5	anyhow-1.0.104	lib.rs	697	7
+must_use 属性	5	bytes-1.12.1	bytes.rs	471	6
+must_use 属性	5	chrono-0.4.45	date.rs	76	196
+must_use 属性	5	indexmap-2.14.2	map.rs	1386	4
+must_use 属性	5	tokio-1.54.1	fs/file.rs	267	48
+non_exhaustive 属性	3	chrono-0.4.45	format/mod.rs	104	2
+non_exhaustive 属性	3	regex-1.13.1	error.rs	6	1
+non_exhaustive 属性	3	tokio-1.54.1	runtime/runtime.rs	112	6
+macro_rules! 定义	8	anyhow-1.0.104	macros.rs	70	12
+macro_rules! 定义	8	bytes-1.12.1	serde.rs	7	7
+macro_rules! 定义	8	chrono-0.4.45	format/parse.rs	43	15
+macro_rules! 定义	8	http-1.5.0	status.rs	300	8
+macro_rules! 定义	8	indexmap-2.14.2	macros.rs	215	11
+macro_rules! 定义	8	regex-1.13.1	regex/bytes.rs	7	2
+macro_rules! 定义	8	serde_json-1.0.154	de.rs	101	26
+macro_rules! 定义	8	tokio-1.54.1	macros/cfg.rs	117	97
+const fn	6	bytes-1.12.1	bytes.rs	142	4
+const fn	6	chrono-0.4.45	lib.rs	671	258
+const fn	6	http-1.5.0	status.rs	73	14
+const fn	6	indexmap-2.14.2	lib.rs	175	37
+const fn	6	serde_json-1.0.154	raw.rs	122	3
+const fn	6	tokio-1.54.1	util/bit.rs	11	64
+impl 中的关联常量	6	bytes-1.12.1	bytes.rs	1105	1
+impl 中的关联常量	6	chrono-0.4.45	naive/time/mod.rs	899	22
+impl 中的关联常量	6	http-1.5.0	method.rs	341	18
+impl 中的关联常量	6	indexmap-2.14.2	inner.rs	108	1
+impl 中的关联常量	6	serde_json-1.0.154	read.rs	426	34
+impl 中的关联常量	6	tokio-1.54.1	sync/watch.rs	468	22
+static 项	4	bytes-1.12.1	bytes.rs	1168	4
+static 项	4	chrono-0.4.45	format/scan.rs	75	8
+static 项	4	serde_json-1.0.154	ser.rs	1786	6
+static 项	4	tokio-1.54.1	loom/std/mod.rs	38	22
+位运算或移位二元运算及复合赋值	6	bytes-1.12.1	bytes.rs	996	34
+位运算或移位二元运算及复合赋值	6	chrono-0.4.45	traits.rs	265	148
+位运算或移位二元运算及复合赋值	6	http-1.5.0	header/map.rs	289	9
+位运算或移位二元运算及复合赋值	6	regex-1.13.1	builders.rs	53	2
+位运算或移位二元运算及复合赋值	6	serde_json-1.0.154	ser.rs	1792	97
+位运算或移位二元运算及复合赋值	6	tokio-1.54.1	net/udp.rs	793	331
+! 类型	2	bytes-1.12.1	lib.rs	95	3
+! 类型	2	tokio-1.54.1	task/task_local.rs	470	2
+结构体更新表达式	4	chrono-0.4.45	naive/time/mod.rs	1015	17
+结构体更新表达式	4	http-1.5.0	header/map.rs	2303	1
+结构体更新表达式	4	indexmap-2.14.2	set/iter.rs	250	10
+结构体更新表达式	4	tokio-1.54.1	task/join_set.rs	705	1
+或模式	5	chrono-0.4.45	offset/mod.rs	120	27
+或模式	5	http-1.5.0	method.rs	164	7
+或模式	5	indexmap-2.14.2	map.rs	517	8
+或模式	5	serde_json-1.0.154	de.rs	258	32
+或模式	5	tokio-1.54.1	sync/notify.rs	679	8
+范围模式	3	chrono-0.4.45	time_delta.rs	433	29
+范围模式	3	http-1.5.0	status.rs	74	10
+范围模式	3	serde_json-1.0.154	de.rs	299	41
+数组或切片模式	4	chrono-0.4.45	offset/local/tz_info/parser.rs	181	3
+数组或切片模式	4	indexmap-2.14.2	map.rs	880	21
+数组或切片模式	4	serde_json-1.0.154	read.rs	650	1
+数组或切片模式	4	tokio-1.54.1	fs/rename.rs	45	2
+方法名 collect	6	chrono-0.4.45	weekday_set.rs	481	6
+方法名 collect	6	http-1.5.0	header/map.rs	2094	1
+方法名 collect	6	indexmap-2.14.2	set.rs	1420	86
+方法名 collect	6	regex-1.13.1	error.rs	88	1
+方法名 collect	6	serde_json-1.0.154	value/ser.rs	173	6
+方法名 collect	6	tokio-1.54.1	signal/unix.rs	42	23
+裸指针类型	6	anyhow-1.0.104	ptr.rs	115	2
+裸指针类型	6	bytes-1.12.1	loom.rs	12	114
+裸指针类型	6	chrono-0.4.45	datetime/tests.rs	1332	1
+裸指针类型	6	http-1.5.0	header/map.rs	134	16
+裸指针类型	6	indexmap-2.14.2	map/slice.rs	31	13
+裸指针类型	6	tokio-1.54.1	util/wake.rs	53	178
+unsafe 块	7	anyhow-1.0.104	fmt.rs	11	65
+unsafe 块	7	bytes-1.12.1	bytes.rs	285	61
+unsafe 块	7	chrono-0.4.45	naive/date/mod.rs	1496	10
+unsafe 块	7	http-1.5.0	method.rs	357	49
+unsafe 块	7	indexmap-2.14.2	map/slice.rs	31	12
+unsafe 块	7	serde_json-1.0.154	raw.rs	123	12
+unsafe 块	7	tokio-1.54.1	fs/file.rs	1010	647
+repr 属性	6	anyhow-1.0.104	lib.rs	389	9
+repr 属性	6	bytes-1.12.1	bytes.rs	1098	2
+repr 属性	6	chrono-0.4.45	offset/local/win_bindings.rs	8	4
+repr 属性	6	indexmap-2.14.2	map/slice.rs	21	2
+repr 属性	6	serde_json-1.0.154	raw.rs	116	1
+repr 属性	6	tokio-1.54.1	time/error.rs	29	16
