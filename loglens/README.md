@@ -17,7 +17,7 @@ Usage: loglens <LOG_FILE> <KEYWORD> [--config <CONFIG_FILE>] [--ignore-case] [--
 Log format: LEVEL message/unix_seconds LEVEL message/RFC3339 LEVEL message
 LEVEL: INFO, WARN, or ERROR
 
-Exit codes: 1 read error, 2 usage error, 3 parse error
+Exit codes: 1 read error, 2 usage error, 3 parse error, 4 write output error
 ```
 
 可以分析的日志格式如下：
@@ -51,3 +51,4 @@ cargo run -- fixtures/filter.log retry --level INFO
 * `1` 文件读取失败
 * `2` 命令使用错误
 * `3` 日志解析错误
+* `4` 输出写入失败

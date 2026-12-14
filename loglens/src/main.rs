@@ -12,8 +12,9 @@ use crate::config::{ConfigError, resolve_ignore_case};
 use crate::matcher::{AndFilter, Filter, KeywordFilter, LogLevelFilter, TimeRangeFilter};
 use crate::model::{LogLevel, LogRecord};
 use crate::parser::{LogParseError, parse_log_line};
+
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 
 #[derive(Debug)]
 enum AppError {
@@ -29,29 +30,44 @@ enum AppError {
         content: String,
         source: LogParseError,
     },
+    WriteOutput {
+        source: std::io::Error,
+    },
+}
+
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AppError::Usage { message } => write!(f, "{message}"),
+            AppError::ReadFile { path, source } => write!(f, "read file {path} failed: {source}"),
+            AppError::ParseLine {
+                line_number,
+                content,
+                source,
+            } => write!(
+                f,
+                "parse line {line_number} failed: {content}; reason: {source:?}"
+            ),
+            AppError::WriteOutput { source } => {
+                write!(f, "cannot write to output;reason: {source:?}")
+            }
+        }
+    }
 }
 
 fn main() {
     match run() {
         Ok(()) => {}
-        Err(err) => match err {
-            AppError::Usage { message } => {
-                eprintln!("{message}");
-                std::process::exit(2);
-            }
-            AppError::ReadFile { path, source } => {
-                eprintln!("read file {path} failed: {source}");
-                std::process::exit(1);
-            }
-            AppError::ParseLine {
-                line_number,
-                content,
-                source,
-            } => {
-                eprintln!("parse line {line_number} failed: {content}; reason: {source:?}");
-                std::process::exit(3);
-            }
-        },
+        Err(err) => {
+            let exit_code = match err {
+                AppError::ReadFile { .. } => 1,
+                AppError::Usage { .. } => 2,
+                AppError::ParseLine { .. } => 3,
+                AppError::WriteOutput { .. } => 4,
+            };
+            eprintln!("{err}");
+            std::process::exit(exit_code);
+        }
     }
 }
 
@@ -119,18 +135,20 @@ fn run() -> Result<(), AppError> {
 }
 
 fn print_help() {
-    let help_message = "Usage: loglens <LOG_FILE> <KEYWORD> [--config <CONFIG_FILE>] [--ignore-case] [--level <LOG_LEVEL>] [--begin <UNIX_SECONDS>] [--end <UNIX_SECONDS>]\n\nLog format: LEVEL message/unix_seconds LEVEL message/RFC3339 LEVEL message\nLEVEL: INFO, WARN, or ERROR\n\nExit codes: 1 read error, 2 usage error, 3 parse error";
+    let help_message = "Usage: loglens <LOG_FILE> <KEYWORD> [--config <CONFIG_FILE>] [--ignore-case] [--level <LOG_LEVEL>] [--begin <UNIX_SECONDS>] [--end <UNIX_SECONDS>]\n\nLog format: LEVEL message/unix_seconds LEVEL message/RFC3339 LEVEL message\nLEVEL: INFO, WARN, or ERROR\n\nExit codes: 1 read error, 2 usage error, 3 parse error, 4 write output error";
     println!("{help_message}");
 }
 
 fn scan_log(path: &str, filter: &impl Filter) -> Result<(), AppError> {
-    scan_log_with_limit(path, filter, None)
+    let mut output = std::io::stdout();
+    scan_log_with_limit(path, filter, None, &mut output)
 }
 
 fn scan_log_with_limit(
     path: &str,
     filter: &impl Filter,
     max_matches: Option<usize>,
+    output: &mut impl Write,
 ) -> Result<(), AppError> {
     let file = File::open(path).map_err(|source| AppError::ReadFile {
         path: path.to_string(),
@@ -172,47 +190,130 @@ fn scan_log_with_limit(
             LogLevel::Info => info_count += 1,
             LogLevel::Warn => warn_count += 1,
         }
-        println!("{text}")
+        write_line(output, &text)?
     }
-    println!("matched: {matched_count}");
-    println!("INFO: {info_count},WARN: {warn_count},ERROR: {error_count}");
+    write_line(output, format!("matched: {matched_count}").as_str())?;
+    write_line(
+        output,
+        format!("INFO: {info_count},WARN: {warn_count},ERROR: {error_count}").as_str(),
+    )?;
+
     Ok(())
+}
+
+fn write_line(output: &mut impl Write, text: &str) -> Result<(), AppError> {
+    writeln!(output, "{text}").map_err(|err| AppError::WriteOutput { source: err })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+
     use super::scan_log_with_limit;
     use crate::{AppError, KeywordFilter};
 
     #[test]
     fn invalid_in_first_line() {
         let path = "fixtures/limit-0.log";
+        let mut output: Vec<u8> = Vec::new();
         let keyword_filter = KeywordFilter::new("retry".to_string(), true);
-        let result = scan_log_with_limit(path, &keyword_filter, Some(0));
+        let result = scan_log_with_limit(path, &keyword_filter, Some(0), &mut output);
         assert!(matches!(result, Ok::<(), AppError>(())));
+        assert_eq!(output, b"matched: 0\nINFO: 0,WARN: 0,ERROR: 0\n");
     }
 
     #[test]
     fn one_unmatch_line_in_two_matched_line() {
         let path = "fixtures/limit-match-2.log";
+        let mut output: Vec<u8> = Vec::new();
         let keyword_filter = KeywordFilter::new("retry".to_string(), true);
-        let result = scan_log_with_limit(path, &keyword_filter, Some(2));
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2), &mut output);
         assert!(matches!(result, Ok::<(), AppError>(())));
+        assert_eq!(
+            output,
+            b"INFO retry request\nERROR retry failed\nmatched: 2\nINFO: 1,WARN: 0,ERROR: 1\n"
+        );
     }
 
     #[test]
     fn one_matched_line_before_invalid() {
         let path = "fixtures/limit-parse-error-before-2.log";
+        let mut output: Vec<u8> = Vec::new();
         let keyword_filter = KeywordFilter::new("retry".to_string(), true);
-        let result = scan_log_with_limit(path, &keyword_filter, Some(2));
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2), &mut output);
         assert!(matches!(result, Err(AppError::ParseLine { .. })));
+        assert_eq!(output, b"INFO retry request\n");
     }
 
     #[test]
     fn two_matched_line_before_invalid() {
         let path = "fixtures/limit-parse-error-after-2.log";
+        let mut output: Vec<u8> = Vec::new();
         let keyword_filter = KeywordFilter::new("retry".to_string(), true);
-        let result = scan_log_with_limit(path, &keyword_filter, Some(2));
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2), &mut output);
         assert!(matches!(result, Ok::<(), AppError>(())));
+        assert_eq!(
+            output,
+            b"INFO retry request\nERROR retry failed\nmatched: 2\nINFO: 1,WARN: 0,ERROR: 1\n"
+        );
+    }
+
+    struct FailingWriter;
+    impl Write for FailingWriter {
+        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("simulated write failure"))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn invalid_in_first_line_with_failed_write() {
+        let path = "fixtures/limit-0.log";
+        let mut output = FailingWriter;
+        let keyword_filter = KeywordFilter::new("retry".to_string(), true);
+        let result = scan_log_with_limit(path, &keyword_filter, Some(0), &mut output);
+        assert!(
+            matches!(result, Err(AppError::WriteOutput { source }) if source.to_string() == "simulated write failure" )
+        );
+    }
+
+    #[test]
+    fn one_matched_line_before_invalid_with_failed_write() {
+        let path = "fixtures/limit-parse-error-before-2.log";
+        let mut output = FailingWriter;
+        let keyword_filter = KeywordFilter::new("retry".to_string(), true);
+        let result = scan_log_with_limit(path, &keyword_filter, Some(2), &mut output);
+        assert!(
+            matches!(result, Err(AppError::WriteOutput { source }) if source.to_string() == "simulated write failure" )
+        );
+    }
+
+    #[test]
+    fn usage_format() {
+        let error = AppError::Usage {
+            message: "missing keyword".to_string(),
+        };
+        let first = format!("{error}");
+        let second = format!("{error}");
+        assert_eq!(first, "missing keyword".to_string());
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn read_file_format() {
+        let error = AppError::ReadFile {
+            path: "demo.log".to_string(),
+            source: std::io::Error::other("simulated read failure"),
+        };
+        let first = format!("{error}");
+        let second = format!("{error}");
+        assert_eq!(
+            first,
+            "read file demo.log failed: simulated read failure".to_string()
+        );
+        assert_eq!(second, first);
     }
 }
