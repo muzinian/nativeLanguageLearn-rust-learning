@@ -1,5 +1,7 @@
 # Rust 生命周期：从引用有效性到 API 契约
 
+> **后续定点教学** · [S15 谁需要活得更久](#lesson-s15)
+
 > **阅读导航**：先掌握所有权和引用；首读 §2～10、§13～18，§11～12 的 trait object 在学过 trait 后再读。<br>
 > [语法索引](rust-syntax/README.md) · [独立自测与解析](rust-syntax/practice-and-review.md#lifetimes)
 
@@ -587,6 +589,58 @@ Box<dyn Filter + 'static>
 
 不要把“类型满足 `'static` 约束”和“这个值活到程序结束”混为一谈。
 
+#### 两种用法相互关联，但约束对象不同
+
+`'static`指覆盖程序运行的生命周期。`&'static T`把它用于这份引用：所引用的数据要能持续有效。`T: 'static`或`dyn Trait + 'static`则把它用于类型约束：具体类型不能依赖有效期短于'static的借用。不是两个完全无关的词义，也不能把类型约束解释成某个值必须一直活到程序结束。
+
+检查普通结构体是否满足该类型约束时，问的不是“这个变量在哪个右大括号处销毁”，而是“它是否依赖一份外部短期借用”。两种常见的符合情况：自己拥有String等不含短期借用的数据；保存&'static str这类本来就长期有效的借用。因此“所有数据都必须由自己管理”过于严格，静态借用也允许。
+
+类型声明对比（只展示字段，不声称它们已实现Error）：
+
+```rust
+struct OwnedError {
+    message: String,
+}
+
+struct BorrowedError<'a> {
+    message: &'a str,
+}
+```
+
+OwnedError满足'static类型约束，因为没有依赖外部短期借用；它仍可马上drop。BorrowedError若借用局部String的文本，就不能满足该约束；若借用字符串字面量，则可以。关键不是“结构体有所有者就一定满足”，而是所有权之外还携带了什么借用。
+
+同一段代码中`let text = String::from("hello"); let view = text.as_str();`，String类型满足'static约束，但借用局部text的view不能因此成为&'static str。约束不会克隆数据、提升引用有效期或推迟销毁。
+
+### 12.3 `&(dyn Error + 'static)`有两层约束
+
+`+`在这里连接类型约束，不是加法；`dyn Error + 'static`要求被隐藏的具体类型既实现Error，又满足'static约束。对当前课程的普通结构体，可理解为其内部不能依赖非'static的借用。拥有String字段的错误可以满足；保存`&'a str`的错误只有在相应借用满足'static时才能满足。约束不会把局部借用延长，不会自动克隆，也不会要求值永远不销毁。
+
+Error::source的方法签名（仅签名示意）：
+
+```rust,ignore
+fn source(&self) -> Option<&(dyn std::error::Error + 'static)>;
+```
+
+按接收者省略规则，返回引用的借用期关联到self。显式写出这个关系是`fn source<'a>(&'a self) -> Option<&'a (dyn std::error::Error + 'static)>`。外层`&'a`限制这次借看能持续多久；内层`+ 'static`限制隐藏错误类型包含的借用，二者不是同一个位置，也不是`&'static dyn Error`。
+
+以下完整例子中error是局部值，满足对象的'static约束，但仍可以在本函数内销毁：
+
+<!-- standalone-example: static-error-object-local-owner -->
+```rust
+use std::error::Error;
+
+fn main() {
+    let error = std::io::Error::other(String::from("failed"));
+    let view: &(dyn Error + 'static) = &error;
+    assert_eq!(view.to_string(), "failed");
+    drop(error); // view之后不再使用，借用不再限制这次移动。
+}
+```
+
+相反，如果销毁后还要使用借出的引用，借用检查会拒绝。提前销毁的drop机制见[所有权教案§4.4](rust-ownership-borrowing-lesson.md#44-drop提前销毁拥有的值)。下层io::Error由外层AppError的source字段拥有；source()返回的引用不拥有这个下层错误。字段所有者与返回引用不能混为一谈。
+
+参考：[trait object生命周期约束](https://doc.rust-lang.org/reference/types/trait-object.html#trait-object-lifetime-bounds)、['static类型约束](https://doc.rust-lang.org/rust-by-example/scope/lifetime/static_lifetime.html#trait-bound)。
+
 ## 13. NLL：生命周期不总等于变量作用域
 
 现代 Rust 使用非词法生命周期（NLL），根据控制流、引用的使用和生命周期约束推导借用需要保持有效的区域。直线代码中可简化为“最后一次使用后借用可以结束”，但不是运行时追踪；有分支、循环、派生引用或跨线程约束时，不能仅按文本中的最后一行使用机械判断。
@@ -882,3 +936,33 @@ println!("{view}");
 - [Rust 2018 Edition Guide：Non-Lexical Lifetimes](https://doc.rust-lang.org/stable/edition-guide/rust-2018/ownership-and-lifetimes/non-lexical-lifetimes.html)
 
 阅读官方资料时，先用本文的“所有者—引用—最后使用—函数契约”四步模型定位概念，再对照正式术语。遇到无法解释的示例，应先写最小程序交给编译器验证，而不是凭直觉补生命周期。
+
+<a id="lesson-s15"></a>
+
+## S15　谁需要活得更久
+
+> 前期补课 · 原属第 4 周生命周期、第 5 周对象，衔接并发 · [执行顺序](../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](rust-syntax/practice-and-review.md#check-s15)
+> 先备与顺序 · S10、S14、35 → 类型约束、对象约束与任意借用期。验收时，给签名标注谁必须活得更久，拆出 Send 与 Sync。
+
+`'a: 'b` 表示 a 至少覆盖 b，`T: 'b` 要求类型内相关借用满足 b 的期限。`for<'a>` 由接口要求回调对任意符合调用的输入期都可用。先判断哪一处允许缩短借用，哪一处必须能处理两份不同的局部借用。
+
+<!-- standalone-example: plan-lifetimes-callback -->
+```rust
+fn shorten<'a: 'b, 'b, T: 'b>(x: &'a T, _scope: &'b ()) -> &'b T { x }
+fn size(s: &str) -> usize { s.len() }
+fn twice<F>(f: F) -> usize where F: for<'a> Fn(&'a str) -> usize {
+    let a = String::from("x");
+    let first = f(&a);
+    let b = String::from("yz");
+    first + f(&b)
+}
+fn main() {
+    let n = 4;
+    assert_eq!(*shorten(&n, &()), 4);
+    assert_eq!(twice(size), 3);
+}
+```
+
+返回引用不会越过较短约束，回调可以分别借用局部字符串。`Box<dyn Fn() + Send + Sync + 'a>` 中 Box 持有对象，Send 允许跨线程转交，Sync 使共享引用可在线程间传递，最后一项才约束借用。练习换成只接受 `&'static str` 的函数，判断它能否满足上面的任意输入要求。完整 HRTB 设计留高阶 A-03。
+
+[官方参考](https://doc.rust-lang.org/reference/trait-bounds.html)。

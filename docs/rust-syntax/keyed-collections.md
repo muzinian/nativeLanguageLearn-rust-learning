@@ -1,5 +1,7 @@
 # 键值、去重、有序与优先级集合
 
+> **后续定点教学** · [52 借看文本与借用查键](#lesson-52)
+
 > **自学导航**：先备——Option、引用、泛型类型形状与 Vec 的 get。<br>
 > **首读与速查**：先读 HashMap/entry；再比较 Set、BTree 与 Heap；自定义 Ord 包装放到最后。<br>
 > **可观察目标**：区分覆盖/累计/去重，按顺序与优先级选容器。<br>
@@ -216,3 +218,29 @@ let remaining = pending.len();
 - [Reverse：反转比较顺序](https://doc.rust-lang.org/std/cmp/struct.Reverse.html)
 - [Ord：自定义全序与一致性](https://doc.rust-lang.org/std/cmp/trait.Ord.html)
 - [sort_by：独立比较函数](https://doc.rust-lang.org/std/vec/struct.Vec.html#method.sort_by)
+
+<a id="lesson-52"></a>
+
+## 52　借看文本与借用查键
+
+> 后续新课 · 原属 11.2 索引 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-52)
+> 先备与顺序 · S14、51 → 键的相等和哈希语义。验收时，判断查询契约并测命中和缺失。
+
+在 52 先看 `?Sized` 与 `Eq + Hash`。`AsRef<str>` 表达便宜地得到一个文本视图。`Borrow<str>` 用于键查找时，还要求拥有键与借用键的相等和哈希语义一致。
+
+<!-- standalone-example: plan-asref-lookup -->
+```rust
+use std::collections::HashMap;
+fn length<T: AsRef<str>>(item: T) -> usize { item.as_ref().len() }
+fn main() {
+    let table = HashMap::from([(String::from("warn"), 2)]);
+    assert_eq!(length("warn"), 4);
+    assert_eq!(length(String::from("warn")), 4);
+    assert_eq!(table.get("warn"), Some(&2));
+    assert_eq!(table.get("info"), None);
+}
+```
+
+查找直接借用 str。若自定义键忽略大小写而普通 str 不忽略，不能据此实现相应 Borrow。解释什么时候只接收 `&str` 就够用。
+
+[官方参考](https://doc.rust-lang.org/std/borrow/trait.Borrow.html)。

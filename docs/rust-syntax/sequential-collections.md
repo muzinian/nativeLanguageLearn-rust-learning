@@ -1,5 +1,7 @@
 # 顺序集合：长度与容量是两件事
 
+> **后续定点教学** · [S07 终点是否属于切片](#lesson-s07)
+
 > **自学导航**：先备——for、Option、共享/可变借用。<br>
 > **首读与速查**：先看 Vec 长度/容量、数组和切片，再看参数选择；VecDeque 按场景阅读。<br>
 > **可观察目标**：区分拥有与借用，正确处理空输入、下标及追加。<br>
@@ -273,3 +275,28 @@ let remaining = pending.front();
 从设计权衡看，通用双端容器可复用实现、避免为相似操作增加多个具体容器；专门的 Queue/Stack 接口则能限制操作，表达业务约束。两者可以并存，不能把这个权衡当作所有语言设计者统一的历史动机。需要严格 FIFO 时，可将 VecDeque 作为私有字段，只暴露入队、出队、查看队首；具体封装留到既定领域集合课，不在这里追加实现任务。
 
 上例的正确轨迹（左侧为队首）：[7,12] → pop_front 得到 Some(7)，剩[12] → push_back(20) 后为[12,20] → pop_back 得到 Some(20)，剩[12] → front 得到 Some(&12)。remaining 仍借用容器中的元素，两个 pop 结果则拥有取出的值。
+
+<a id="lesson-s07"></a>
+
+## S07　终点是否属于切片
+
+> 前期补课 · 原属第 1 周基础类型与文本 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s07)
+> 先备与顺序 · 整数后缀 → 进制与字节字面量 → 闭区间索引。验收时，从字节和文本各取一个范围，解释长度与边界。
+
+索引区间 `..=end` 包含终点，`..end` 排除终点。判断空切片、最后一个下标和长度的差别。
+
+<!-- standalone-example: plan-inclusive-index -->
+```rust
+fn main() {
+    let a = [3, 5, 8];
+    assert_eq!(&a[..=1], &[3, 5]);
+    assert_eq!(&a[1..=2], &[5, 8]);
+    assert_eq!(a.get(..=a.len()), None);
+}
+```
+
+`a.len()` 已经超过最后一个有效下标。直接索引非法范围会 panic。改用字符串“中a”，分别预测 `get(..=1)` 与 `get(..=2)`，记得检查 UTF-8 边界。
+
+[官方参考](https://doc.rust-lang.org/reference/expressions/range-expr.html)。
+
+同课配套阅读 · [从数字写法恢复值与类型](primitive-types-tuples-unit.md#lesson-s07)、[一个字节和一段字节](strings-chars-bytes.md#lesson-s07)

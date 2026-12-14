@@ -1,5 +1,7 @@
 # Rust 绑定、表达式与控制流
 
+> **后续定点教学** · [S05 丢弃、重新赋值与发散](#lesson-s05) · [S18 常量求值和静态项](#lesson-s18)
+
 > **自学导航**：先备——能运行 main；认识整数与 bool。<br>
 > **首读与速查**：先读 §1～6；§8 标签块按需查阅。<br>
 > **可观察目标**：解释分号对块结果的影响，独立写分支与循环。<br>
@@ -429,3 +431,59 @@ LogLens 中可用于非时间首字段提前产生 `(None, Some((first, remainde
 - [Rust Reference：Expressions](https://doc.rust-lang.org/reference/expressions.html)
 - [Rust Reference：Control flow expressions](https://doc.rust-lang.org/reference/expressions/loop-expr.html)
 - [Rust Reference：Match expressions](https://doc.rust-lang.org/reference/expressions/match-expr.html)
+
+<a id="lesson-s05"></a>
+
+## S05　丢弃、重新赋值与发散
+
+> 前期补课 · 原属第 1 周控制流、第 3 周资源 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s05)
+> 先备与顺序 · S03 提前返回 → 发散 → 析构与临时量。验收时，用计数或事件顺序解释正常返回、提前返回与线程异常。
+
+`_ = expr` 对右侧求值并丢弃结果。`(a, b) = …` 给既有位置赋值。先看交换发生在判断之前还是之后，再找永不正常返回的路径。
+
+<!-- standalone-example: plan-assignment-never -->
+```rust
+fn invalid() -> ! { panic!("invalid") }
+fn classify(n: i32) -> i32 {
+    if n > 0 { 1 } else if n == 0 { 0 } else { invalid() }
+}
+fn main() {
+    let (mut a, mut b) = (0, 1);
+    (a, b) = (b, a);
+    _ = classify(b);
+    assert_eq!(classify(a), 1);
+}
+```
+
+`!` 在返回类型位置表示永不正常返回，所以最后一支不必给出 i32。调用 `classify(-1)` 会 panic，左边改成下划线也不能阻止求值。把它与 `let … else` 的失败出口及 CLI 的 `exit` 对照。
+
+[官方参考](https://doc.rust-lang.org/reference/expressions/operator-expr.html)。
+
+同课配套阅读 · [提前返回时谁负责清理](../rust-ownership-borrowing-lesson.md#lesson-s05)
+
+<a id="lesson-s18"></a>
+
+## S18　常量求值和静态项
+
+> 前期补课 · 原属第 1 周运算符、第 4 周时间签名 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s18)
+> 先备与顺序 · S07 进制 → 位运算、优先级 → 常量和静态项。验收时，解码两个状态位，说明表的生成与存放。
+
+`const fn` 允许在合适的常量上下文求值，也能在运行时调用。`const { … }` 就地要求常量求值。`static` 声明一份静态存储，`'static` 可描述借用期限，`const` 名称本身不承诺同一存储位置。
+
+<!-- standalone-example: plan-const-static -->
+```rust
+const fn mask(n: u8) -> u8 { 1 << n }
+const LOW: u8 = mask(0);
+static BITS: [u8; 2] = [LOW, mask(1)];
+fn main() {
+    let combined = const { LOW | mask(1) };
+    let view: &'static [u8] = &BITS;
+    assert_eq!(combined, view[0] | view[1]);
+}
+```
+
+两个位合并得到 3。圈出必须满足常量求值规则的部分，再解释一个时间读取接口为何可以同时写 `const fn` 和 `&self`。
+
+[官方参考](https://doc.rust-lang.org/reference/const_eval.html)。
+
+同课配套阅读 · [先分组再解码](operators-and-punctuation.md#lesson-s18)

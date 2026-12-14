@@ -1,5 +1,7 @@
 # Rust 泛型参数、类型推断与 turbofish
 
+> **后续定点教学** · [S02 别名、默认参数和两个等号](#lesson-s02) · [S14 有条件的实现与放宽大小约束](#lesson-s14) · [S19 参数是类型还是数值](#lesson-s19)
+
 > **自学导航**：先备——函数、具体容器类型；§3 需要 trait 的能力模型。<br>
 > **首读与速查**：先读 §1～6；§7 生命周期及 §8 分发后读。<br>
 > **可观察目标**：区分声明与传入类型参数，用约束解释推断失败。<br>
@@ -277,9 +279,9 @@ fn parse_first<'a, T: std::str::FromStr>(
 
 ## 10. 后续再学
 
-- 常量泛型；
-- 高阶 Trait bound；
-- 泛型关联类型；
+- [S19 常量泛型](#lesson-s19)。
+- [S15 高阶生命周期约束](../rust-lifetimes-lesson.md#lesson-s15)。
+- [S20 泛型关联类型](traits-implementations-dispatch.md#lesson-s20)。
 - 单态化造成的代码体积与性能权衡。
 
 ## 11. 官方资料
@@ -287,3 +289,93 @@ fn parse_first<'a, T: std::str::FromStr>(
 - [Rust Reference：Generic parameters](https://doc.rust-lang.org/reference/items/generics.html)
 - [Rust Reference：Trait and lifetime bounds](https://doc.rust-lang.org/reference/trait-bounds.html)
 - [Rust 标准库：`str::parse`](https://doc.rust-lang.org/std/primitive.str.html#method.parse)
+
+<a id="lesson-s02"></a>
+
+## S02　别名、默认参数和两个等号
+
+> 前期补课 · 原属第 1 周建模、第 5 周名义类型与泛型 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s02)
+> 先备与顺序 · 元组 → 构造、访问和位置模式 → 默认类型参数。验收时，同一整数换成另一种编号，预测能否传参。
+
+`type` 给已有类型另一种拼写。`struct` 引入独立类型。泛型参数里的等号指定省略该实参时的默认值，右侧等号展开别名。先手工展开下列两个返回类型。
+
+<!-- standalone-example: plan-alias-default-type -->
+```rust
+type Count = u32;
+type Reading<T, E = &'static str> = Result<T, E>;
+struct Line(u32);
+
+fn main() {
+    let a: Reading<Count> = Ok(3_u32);
+    let b: Reading<Count, u8> = Err(4);
+    let line = Line(a.unwrap());
+    let raw: u32 = line.0;
+    assert_eq!(raw, 3);
+    assert_eq!(b, Err(4_u8));
+}
+```
+
+`a` 是 `Result<u32, &'static str>`，`b` 的错误是 u8。不能把 `line` 直接传给要求 u32 的函数。`PartialEq<Rhs = Self>` 同样允许省略类型实参。对照 `std::io::Result<()>` 和迭代器实现里的 `type Item = …`，指出哪个名字由实现者确定。
+
+[官方参考](https://doc.rust-lang.org/reference/items/type-aliases.html)。
+
+同课配套阅读 · [元组结构体与构造器](structs-enums-impl.md#lesson-s02)
+
+<a id="lesson-s14"></a>
+
+## S14　有条件的实现与放宽大小约束
+
+> 前期补课 · 原属第 5 周泛型、第 6 周关联项 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s14)
+> 先备与顺序 · S02 默认参数 → 条件实现、投影、放宽 Sized。验收时，逐层展开陌生 where 子句，预测替换类型后哪个方法不可用。
+
+先看 `impl` 后声明了哪些类型，再看方法到底对哪些实例开放。普通类型参数通常隐含 `Sized`，`?Sized` 放宽此要求。仍须通过能表示动态大小目标的形式访问它，例如引用。`size_of_val` 通过引用测量它指向的值所占字节数。先预测哪些方法可以移到 `Wrap<String>` 上调用。
+
+<!-- standalone-example: plan-bounds-and-unsized -->
+```rust
+struct Wrap<T>(T);
+impl<T: Copy> Wrap<T> {
+    fn get(&self) -> T { self.0 }
+}
+impl Wrap<u8> {
+    fn low(&self) -> bool { self.0 < 10 }
+}
+fn bytes<T: ?Sized>(v: &T) -> usize { std::mem::size_of_val(v) }
+fn main() {
+    let x = Wrap(3_u8);
+    assert_eq!(x.get(), 3);
+    assert!(x.low());
+    assert_eq!(bytes::<str>("abc"), 3);
+}
+```
+
+`get` 需要 Copy，`low` 只给特定类型。String 两者都不满足。`str` 的大小不能由该类型单独给定，但 `&str` 有固定大小。对照 `Self: Sized`，指出哪处加强要求，哪处放宽要求。再去掉 `?Sized` 做编译实验。
+
+[官方参考](https://doc.rust-lang.org/reference/trait-bounds.html)。
+
+同课配套阅读 · [完全限定调用与关联类型投影](traits-implementations-dispatch.md#lesson-s14)
+
+<a id="lesson-s19"></a>
+
+## S19　参数是类型还是数值
+
+> 前期补课 · 原属第 5 周实现、第 6 周数组 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s19)
+> 先备与顺序 · S14、S18 → 关联常量 → 长度参数与实参。验收时，从签名还原缓冲区大小，验证长度不匹配。
+
+`const N: usize` 声明一个值参数。`[u8; N]` 将 N 用作数组长度。区分固有关联常量与 trait 要求实现者提供的常量。
+
+<!-- standalone-example: plan-const-generic-size -->
+```rust
+trait Width { const SIZE: usize; }
+struct Buf<const N: usize>([u8; N]);
+impl<const N: usize> Width for Buf<N> { const SIZE: usize = N; }
+impl<const N: usize> Buf<N> { const EMPTY: Self = Self([0; N]); }
+fn make<const N: usize>() -> Buf<N> { Buf::<N>::EMPTY }
+fn main() {
+    let b: Buf<4> = make::<{ 2 + 2 }>();
+    assert_eq!(b.0.len(), <Buf<4> as Width>::SIZE);
+}
+```
+
+`Buf<4>` 与 `Buf<5>` 是不同类型。常量实参中的复合表达式用花括号包起，示例不依赖未稳定的泛型常量算术。换成 `make::<5>()` 但保留左侧类型，先预测报错。
+
+[官方参考](https://doc.rust-lang.org/reference/items/generics.html)。

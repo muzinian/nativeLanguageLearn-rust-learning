@@ -1,5 +1,7 @@
 # Rust 模式、解构与类型标注
 
+> **后续定点教学** · [S08 分支、长度与剩余段](#lesson-s08) · [S09 引用模式与绑定模式](#lesson-s09)
+
 > **自学导航**：先备——enum、Option、match；§7 起需要 move/借用。<br>
 > **首读与速查**：先读 §1～8；guard 和 @ 作为后续精读，CLI 历史案例可略过。<br>
 > **可观察目标**：指出模式产生的绑定、类型、作用域和移动效果。<br>
@@ -701,10 +703,10 @@ match config_path {
 
 ## 12. 后续再学
 
-- 范围模式、切片模式和更复杂的嵌套模式；
+- [S08 范围、切片与嵌套模式](#lesson-s08)，再学 [S09 引用模式](#lesson-s09)。
 - match ergonomics 的完整自动引用与解引用规则。
 
-这些内容在项目出现真实需求前不作为当前验收要求。
+按执行课号验收基础写法。完整规则按需查阅。
 
 ## 13. 官方资料
 
@@ -712,3 +714,77 @@ match config_path {
 - [Rust Reference：Identifier patterns 与 @ 绑定](https://doc.rust-lang.org/reference/patterns.html#identifier-patterns)
 - [Rust Reference：If expressions](https://doc.rust-lang.org/reference/expressions/if-expr.html)
 - [Rust Reference：Statements](https://doc.rust-lang.org/reference/statements.html)
+
+<a id="lesson-s08"></a>
+
+## S08　分支、长度与剩余段
+
+> 前期补课 · 原属第 1 周分支、第 5 周模式 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s08)
+> 先备与顺序 · S07 字节 → 范围、或、剩余段 → 失败路径。验收时，对空输入、匹配前缀和非法输入推导分支与绑定。
+
+`A | B` 是若干备选模式，绑定名、类型和绑定方式要相容。区间限制值，方括号限制长度与元素，`rest @ ..` 给剩余部分命名。先猜四个输入会落在哪一臂。
+
+<!-- standalone-example: plan-byte-matching -->
+```rust
+fn width(bytes: &[u8]) -> usize {
+    match bytes {
+        [] => 0,
+        [b'+' | b'-', rest @ ..] => rest.len(),
+        [b'0'..=b'9', ..] => bytes.len(),
+        _ => 0,
+    }
+}
+fn main() {
+    assert_eq!([width(b""), width(b"-12"), width(b"7"), width(b"x")], [0, 2, 1, 0]);
+    let (first, .., last) = (2, 3, 4, 5);
+    assert_eq!(first + last, 7);
+}
+```
+
+匹配借用切片时 rest 为 `&[u8]`。负号后面可以是空段。单独的 `128..` 在模式中也可以限定整数下界。将规则改成只接受“一个符号和恰好一位数字”，预测多余字节的去向。
+
+[条件链](https://doc.rust-lang.org/edition-guide/rust-2024/let-chains.html)要求 Rust 1.88 起且 edition 2024。用 `&&` 按顺序检查，前一项的成功绑定可交给后一项。
+
+<!-- standalone-example: plan-let-chains -->
+```rust
+fn main() {
+    let mut it = [1_i32, 2, 0, 9].into_iter();
+    let mut sum = 0;
+    while let Some(n) = it.next() && n > 0 { sum += n; }
+    if let Some(n) = it.next() && let Some(total) = n.checked_add(sum) {
+        assert_eq!(total, 12_i32);
+    }
+    assert_eq!(sum, 3);
+}
+```
+
+零已被取走，条件失败终止循环，之后才取到 9。用两个嵌套条件重写并标出 n 的作用域。
+
+[官方参考](https://doc.rust-lang.org/reference/patterns.html)。
+
+<a id="lesson-s09"></a>
+
+## S09　引用模式与绑定模式
+
+> 前期补课 · 原属第 3 周借用、第 6 周迭代、原 7.1 管线 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s09)
+> 先备与顺序 · S02、S08 → 引用模式 → 函数、闭包与循环参数。验收时，从扫描管线一行推导参数个数、类型和权限，换成借用迭代。
+
+`&expr` 创建借用，`&pat` 拆一层引用，`ref mut x` 则让 x 借用被匹配的位置。先推导 n、x、y 的类型及两次修改后的值。
+
+<!-- standalone-example: plan-ref-vs-ref-mut -->
+```rust
+fn main() {
+    let r = &4_u8;
+    let &n = r;
+    let mut value = Some(n);
+    if let Some(ref mut x) = value { *x += 1; }
+    if let Some(y) = &mut value { *y += 2; }
+    assert_eq!(value, Some(7));
+}
+```
+
+n 为 u8，x 和 y 都是 `&mut u8`。第一处显式借字段，第二处靠匹配引用时的默认绑定模式。2024 版下，默认绑定模式已转为引用时不能机械叠加 `ref mut`。把 u8 换成 String，预测为何从共享引用中直接拆走 String 不行。
+
+[官方参考](https://doc.rust-lang.org/reference/patterns.html)。
+
+同课配套阅读 · [一份元组参数还是两个参数](functions-methods-closures.md#lesson-s09)

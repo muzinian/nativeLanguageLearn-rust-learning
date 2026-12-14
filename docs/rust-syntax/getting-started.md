@@ -94,20 +94,28 @@ fn main() {
 | --- | --- | --- |
 | 运行 | 本页、[Cargo](cargo-build-system.md) §2～5 | 找到入口、运行目标、区分编译与执行 |
 | 值与流程 | [基础类型](primitive-types-tuples-unit.md)、[绑定与控制流](bindings-expressions-control-flow.md)、[函数](functions-methods-closures.md) §1 | 写函数、预测分支与循环结果 |
-| 数据模型 | [结构体与枚举](structs-enums-impl.md) §1～3、[Option/Result](option-result-control-flow.md) §1～5、[模式](patterns-and-bindings.md) §1～8 | 表示状态并处理全部分支 |
-| 资源与文本 | [所有权](../rust-ownership-borrowing-lesson.md) §3～7、[字符串](strings-chars-bytes.md) §1～10 | 判断移动/借用，选择 String 或 &str |
-| 失败与测试 | [Option/Result](option-result-control-flow.md) §6～10、[宏与测试](macros-attributes-testing.md) §1～7 | 传播错误，写有意义的断言 |
-| 组织代码 | [模块](crates-modules-paths-visibility.md)、[派生 trait](common-derived-traits.md) | 拆模块，区分可见性与类型能力 |
-| 集合 | [顺序集合](sequential-collections.md)、[键值集合](keyed-collections.md) 基础部分 | 按需求存储，区分长度/容量、借看/取走 |
-| 引用契约 | [生命周期](../rust-lifetimes-lesson.md) §2～10、§13～18（暂跳过 trait object） | 设计返回借用的签名，解释有效期 |
-| 抽象与遍历 | [函数](functions-methods-closures.md) §2～6、[trait](traits-implementations-dispatch.md)、[泛型](generic-arguments-and-inference.md)、[迭代](iteration-loops-shadowing.md) | 选择接收者，区分三种遍历及 Item |
-| 按需深入 | 错误组合方法、方法查找细节、trait object 生命周期、时间与性能参考 | 通过签名及官方资料判断边界 |
+| 值的表示 | [序列](sequential-collections.md)的数组和切片、[文本](strings-chars-bytes.md) §1～2、§6～7 | 分清值与临时借看，先认字符串和字节形状 |
+| 数据模型 | [结构体](structs-enums-impl.md) §1～3、[Option/Result](option-result-control-flow.md) §1 的两个变体声明及 §2～5、[模式](patterns-and-bindings.md) §1～5 | 先认简单分支，跳过标准错误接口和复杂项目摘录 |
+| 资源与接收者 | [所有权](../rust-ownership-borrowing-lesson.md) §3～7、[文本](strings-chars-bytes.md)其余基础小节、[模式](patterns-and-bindings.md) §6～8、[方法](functions-methods-closures.md) §2～4 | 预测按值、按引用匹配的效果，再选 self 或借用 |
+| 失败与测试 | [错误](option-result-control-flow.md) §6～10 的同型传播、[宏](macros-attributes-testing.md) §1～7 的简单断言和测试 | 先略过异构对象集合和跨类型转换 |
+| 组织代码 | [模块](crates-modules-paths-visibility.md)、[派生](common-derived-traits.md)的 Debug、比较、Clone、Copy | 区分模块可见性与类型能力，先略过 Display 实现 |
+| 集合与借用 | [顺序集合](sequential-collections.md)、[键值集合](keyed-collections.md)、[生命周期](../rust-lifetimes-lesson.md) §2～10、§13～18 | 先读具体集合操作和输入输出的借用关系 |
+| 抽象 | [泛型](generic-arguments-and-inference.md) §2 普通函数、[trait](traits-implementations-dispatch.md) 必需与默认方法、回到泛型约束与实现、再学 trait object | 分清声明、实参、约束与动态分发 |
+| 遍历和接口 | [函数](functions-methods-closures.md) §5～6、[迭代](iteration-loops-shadowing.md)协议及适配器、[对象借用](../rust-lifetimes-lesson.md) §11～12、[Display](common-derived-traits.md#21-display定义面向使用者的文本)、[错误](option-result-control-flow.md) §1.2～1.3 | 解释捕获、迭代项、错误来源与返回边界 |
+
+**已经进入第 7 周时无需从上表重学。** 以[执行周历](../../RUST_TEACHING_PLAN.md#syntax-schedule)和[后续小节索引](README.md#supplement)为准。S01～S04 依次处理无字段对象与方法、包装与别名、错误转换、库入口，S06 才组合结构体更新和移动。S08 的条件链需 edition 2024、Rust 1.88 或更高。先完成每个小节的预测，再使用[同课自测](practice-and-review.md#supplement-checks)。
 
 每次只读一个当前目标所需的小节。`Option/Result` 的组合方法和迭代协议长文不用一次背完。完整学习路线中的文件 I/O、闭包系统规则、迭代器惰性管线、并发与异步等仍按课程逐步学习，这套语法材料不等同于整个 Rust 工程课程。
 
 普通同步闭包的首读顺序：函数页§5语法与闭包值 → §6正文的默认捕获 → §6.4调用trait及接收权限 → §6.5 move的具体用途 → §6.6验收边界。已有迭代器基础后，再读§6.1～6.3可变计数与复用；不要先用Fn分类表或复杂捕获反例替代基础模型。自测入口见[闭包专题](practice-and-review.md#closures)。
 
 ## 5. 怎样复习与定位错误
+
+学习可替换输出后，可读[Display最小模型](common-derived-traits.md#21-display定义面向使用者的文本)：先区分“业务操作返回错误”和“把错误说明写出来是否成功”，再进入标准错误接口与库边界，不把Display、Error、From一次性混讲。
+
+Display接入后，先核对[默认方法](traits-implementations-dispatch.md#default-methods)的声明、复用、覆盖与空impl条件，再用[实现来源](traits-implementations-dispatch.md#implementation-sources)及[默认方法与通用实现对照](traits-implementations-dispatch.md#default-vs-blanket)区分ToString与source；supertrait已有证据时不重讲。然后读[标准错误接口](option-result-control-flow.md#12-标准错误接口为什么有display还需要error)，最后展开source返回类型。不要把空impl当作已经保留了下层错误链，也不能把文档中出现过默认方法当作学习者已经理解。
+
+如果用继承类比理解trait或包装类型，先读[组合与显式委托](structs-enums-impl.md#composition-delegation)。它解决当前设计模型的区别，不要求重写已完成过滤器。默认方法指导验证完成后，再继续Error、转换和库边界，保持一次一个主要目标。
 
 遇到“match引用为什么不写星号”或ref/let混淆时，按[模式页§7.1～7.4](patterns-and-bindings.md#71-直接match引用绑定变量是引用不代表分支返回引用)阅读：先分清匹配对象、模式绑定和分支结果，再区分借用与移动，最后回到filter的输入与输出类型。不要为消除诊断先尝试clone或增加mut。
 

@@ -1,5 +1,7 @@
 # Rust 基础类型、元组与单元类型
 
+> **后续定点教学** · [S07 从数字写法恢复值与类型](#lesson-s07)
+
 > **自学导航**：先备——能读 let 与类型标注。<br>
 > **首读与速查**：按 §1～5 阅读；Copy 先认识，之后结合所有权复习。<br>
 > **可观察目标**：区分数值类型、元组、单元值并验证溢出处理。<br>
@@ -190,3 +192,29 @@ let parsed = "42".parse::<u64>();
 - [Rust Reference：Types](https://doc.rust-lang.org/reference/types.html)
 - [Rust 标准库：Primitive types](https://doc.rust-lang.org/std/#primitives)
 - [Rust 标准库：`usize`](https://doc.rust-lang.org/std/primitive.usize.html)
+
+<a id="lesson-s07"></a>
+
+## S07　从数字写法恢复值与类型
+
+> 前期补课 · 原属第 1 周基础类型与文本 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s07)
+> 先备与顺序 · 整数后缀 → 进制与字节字面量 → 闭区间索引。验收时，从字节和文本各取一个范围，解释长度与边界。
+
+前缀决定进制，后缀提示类型，数字间下划线便于分组。先把四个整数写成十进制，找出不同的值。
+
+<!-- standalone-example: plan-numbers-radix -->
+```rust
+fn main() {
+    let mask = 0b1111_0000u8;
+    assert_eq!(mask, 0xF0);
+    assert_eq!(0o360, 240);
+    let rate = 1.5e-3_f32;
+    assert!((rate - 0.0015).abs() < 1e-6);
+}
+```
+
+四个整数都表示 240。指数是十的幂，f32 是精度后缀。将权限值 `0o755` 写成十进制，说明为什么它和 755 不相等。
+
+[官方参考](https://doc.rust-lang.org/reference/tokens.html)。
+
+同课配套阅读 · [一个字节和一段字节](strings-chars-bytes.md#lesson-s07)、[终点是否属于切片](sequential-collections.md#lesson-s07)

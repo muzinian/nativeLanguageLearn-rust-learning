@@ -1,5 +1,7 @@
 # Rust Struct、Enum 与实现块
 
+> **后续定点教学** · [S01 无字段也能构造值](#lesson-s01) · [S02 元组结构体与构造器](#lesson-s02) · [S06 结构体更新与部分移动](#lesson-s06)
+
 > **自学导航**：先备——变量、函数和 String 的基本形状。<br>
 > **首读与速查**：先读 §1～3；理解借用后读 §4～8，泛型 impl 可暂跳过。<br>
 > **可观察目标**：定义、构造并匹配一个携带数据的枚举。<br>
@@ -11,7 +13,7 @@
 
 ## 1. Struct
 
-结构体把有名字的字段组合成一个类型。先独立看“定义 → 构造 → 访问字段”：
+本节先讲具名字段结构体。另两种声明和更新表达式按后续课次补讲，见 [S01 单元结构体](#lesson-s01)、[S02 元组结构体](#lesson-s02)和 [S06 更新](#lesson-s06)。先独立看“定义 → 构造 → 访问字段”：
 
 <!-- standalone-example: struct-fields -->
 
@@ -36,7 +38,7 @@ struct LogRecord {
 }
 ```
 
-Struct 是一个类型；字段描述每个值包含的数据。构造值时必须提供字段：
+Struct 是一个类型；字段描述每个值包含的数据。本例逐一给出所有字段，后续 S06 会用基值补齐未写出的字段。
 
 ```rust
 let record = LogRecord {
@@ -340,6 +342,45 @@ struct Path(String);
 
 Rust 的 struct、enum 和 trait 关系主要采用名义类型：是否为某种类型、是否实现某个 trait，由显式声明决定，不会因为“刚好拥有相同方法”就自动满足。
 
+<a id="composition-delegation"></a>
+### 5.1 组合与委托：持有另一个结构体不等于继承
+
+先备：结构体字段、impl、方法接收者。目标：区分“对象里有什么数据”和“外层对调用者提供什么方法”。需求是复用一份已有数据及行为，而不是复制字段与实现。
+
+Rust 没有让一个 struct 继承另一个 struct 字段和方法的类继承语法。普通做法是把另一个类型作为字段，这叫组合；外层方法显式调用内部方法，叫委托。
+
+<!-- standalone-example: struct-composition-delegation -->
+
+```rust
+struct Profile { name: String }
+impl Profile {
+    fn name(&self) -> &str { &self.name }
+}
+
+struct Account { profile: Profile }
+impl Account {
+    fn name(&self) -> &str { self.profile.name() }
+}
+
+fn main() {
+    let account = Account {
+        profile: Profile { name: String::from("Ada") },
+    };
+    assert_eq!(account.profile.name(), "Ada");
+    assert_eq!(account.name(), "Ada");
+}
+```
+
+Account 拥有 Profile，Profile 拥有 String。`account.profile.name()` 明确沿字段访问；`account.name()` 能成立，是因为我们自己在 Account 的 impl 中提供了方法，不是编译器把内部方法“拍平”了。删除 Account 的这个方法后，第二次调用不会因为存在 profile 字段而自动成立。返回借用关联到 &self，不复制名字。
+
+同理，内部类型实现某个 trait，不会让外层结构体自动实现同一个 trait；若希望外层也提供能力，需要存在适用于外层类型的 trait 实现，可以在其中委托。Supertrait 是能力约束，不是字段继承，详见 [Trait §2.1](traits-implementations-dispatch.md#21-supertrait要求已有能力不是自动生成实现)。默认方法通过契约调用其他方法，不会替实现者保存父类字段。
+
+已有智能指针的自动解引用有另一套规则，不是普通字段组合的自动提升；[转换页](method-resolution-and-conversions.md#5-自动解引用转换)先保留已学最小现象，第 7 周第 5 课再讲 Deref/DerefMut 的调用与权限边界。不为模拟继承而给当前包装结构体额外实现 Deref。
+
+LogLens 的 AndFilter 保存两个过滤器，调用二者再组合结果，是组合与委托的实例；LogRecords 保存 Vec，只公开需要的操作，也不是继承 Vec 的所有 API。复习只需解释现有调用路径，不要求重新实现它们。
+
+资料：[Rust Book：Inheritance as a Type System and as Code Sharing](https://doc.rust-lang.org/book/ch18-01-what-is-oo.html#inheritance-as-a-type-system-and-as-code-sharing)。
+
 ## 6. 可见性
 
 可见性取决于模块边界。先用独立模块验证“类型可命名，字段仍隐藏”：
@@ -409,3 +450,133 @@ struct LogRecord { /* ... */ }
 - [Rust Reference：Enumerations](https://doc.rust-lang.org/reference/items/enumerations.html)
 - [Rust Reference：Implementations](https://doc.rust-lang.org/reference/items/implementations.html)
 - [Rust Reference：Derive](https://doc.rust-lang.org/reference/attributes/derive.html)
+
+<a id="lesson-s01"></a>
+
+## S01　无字段也能构造值
+
+> 前期补课 · 原属第 1 周结构体、第 5 周分发 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s01)
+> 先备与顺序 · 原 32 复核 source → 无字段值 → 三种 impl。验收时，用无字段实现者调用对象助手，说明两层生命周期。
+
+第 1 周介绍的具名结构体只是三种声明之一。`struct Mark;` 声明单元结构体，类型位置的 `Mark` 指类型，表达式位置的 `Mark` 就能产生该类型的值。`()` 是另一种类型。再看两个没有字段的声明，分别保留圆括号和花括号。预测哪一个名字单独出现时会指向构造器。
+
+<!-- standalone-example: plan-empty-forms -->
+```rust
+struct Mark;
+struct Round();
+struct Braced {}
+
+fn main() {
+    let marker: Mark = Mark;
+    let make = Round;
+    let Mark = marker;
+    let Round() = make();
+    let Braced {} = Braced {};
+    assert_eq!(std::mem::size_of::<Mark>(), 0);
+}
+```
+
+三个模式都能匹配。`std::mem::size_of::<Mark>()` 询问这种类型的字节数，这个例子为零。`make` 保存零参数构造器，调用后才得到 `Round`。没有字段也可以实现 trait。回看 `FailingWriter`、`&Utc` 和 `Robot.greeting()`，分别圈出值、借用和接收者。换成 `Round` 时，如何给同一方法提供接收者？
+
+[官方参考](https://doc.rust-lang.org/reference/items/structs.html)。
+
+同课配套阅读 · [对象自身的固有方法](traits-implementations-dispatch.md#lesson-s01)
+
+<a id="lesson-s02"></a>
+
+## S02　元组结构体与构造器
+
+> 前期补课 · 原属第 1 周建模、第 5 周名义类型与泛型 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s02)
+> 先备与顺序 · 元组 → 构造、访问和位置模式 → 默认类型参数。验收时，同一整数换成另一种编号，预测能否传参。
+
+`(u32,)` 是普通元组，`struct Id(u32);` 声明独立的类型。单字段包装常叫 newtype。多字段按位置构造，字段序号从零开始。先判断三次出现的 `Id` 分别在声明、表达式还是模式位置。
+
+<!-- standalone-example: plan-constructor-position -->
+```rust
+struct Id(u32);
+struct Span(Id, Id);
+enum Token { Number(u32) }
+
+fn main() {
+    let start = Some(2).map(Id).unwrap();
+    let span = Span(start, Id(8));
+    let last = &span.1;
+    assert_eq!(last.0, 8);
+    let Span(Id(a), Id(b)) = span;
+    assert_eq!(b - a, 6);
+    let number = Some(a).map(Token::Number);
+    assert!(matches!(number, Some(Token::Number(2))));
+}
+```
+
+`Id` 和 `Token::Number` 都能作为一元构造器传给 `map`，`Id(2)` 已经是一个值。`Span(Id(a), Id(b))` 按位置拆两层。预测将其中一个端点换成同样包着 u32 的 `Line` 会怎样，再与 LogLens 领域集合的具名私有字段对照。跨模块构造权限在 S04 实验。
+
+[官方参考](https://doc.rust-lang.org/reference/items/structs.html)。
+
+同课配套阅读 · [别名、默认参数和两个等号](generic-arguments-and-inference.md#lesson-s02)
+
+<a id="lesson-s06"></a>
+
+## S06　结构体更新与部分移动
+
+> 前期补课 · 原属第 1 周建模、第 3 周移动、第 4 周配置 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s06)
+> 先备与顺序 · S02、S04、S05 → 字段来源、部分移动 → 默认构造。验收时，两次只交换被覆盖字段，预测哪一次旧值仍可整体传入。
+
+第 4 周 配置合并漏讲的 `..base` 放在构造表达式的末尾。显式字段取新值，剩下的逐个从同类型基值复制或移动。模式里的 `..` 只忽略其余字段。先预测两次更新后还可以打印哪些旧字段。
+
+<!-- standalone-example: plan-config-field-moves -->
+```rust
+#[derive(Default)]
+struct Config { dir: String, retries: u8 }
+fn main() {
+    let a = Config { dir: String::from("old"), retries: 2 };
+    let b = Config { dir: String::from("new"), ..a };
+    assert_eq!(a.dir, "old");
+    assert_eq!(b.retries, 2);
+    drop(a);
+
+    let c = Config { retries: 5, ..b };
+    assert_eq!(b.retries, 2);
+    let Config { dir: folder, ref retries } = c;
+    assert_eq!(folder, "new");
+    assert_eq!(*retries, 5);
+
+    let d = Config { retries: 1, ..Default::default() };
+    assert!(d.dir.is_empty());
+}
+```
+
+第一次只复制整数，a 仍完整。第二次移动 b.dir，剩余的 b.retries 可读。模式中 `dir: folder` 给字段换了绑定名，`ref retries` 借用另一个字段。最后一行构造使用推断出的 Config 默认值。先由业务确定默认配置，再决定能否用派生默认值。更新要求所有字段在当前位置可见，不能用 `..base` 绕过私有字段。实现 Drop 的结构体还有移出字段的限制。
+
+<!-- standalone-example: plan-config-partial-move -->
+```rust,compile_fail,E0382
+struct Config { dir: String, retries: u8 }
+fn main() {
+    let old = Config { dir: String::from("x"), retries: 0 };
+    let next = Config { retries: 1, ..old };
+    assert_eq!(next.dir, "x");
+    drop(old);
+}
+```
+
+最后一行使用了部分移动后的整体。把覆盖项改成 dir 再验证。回到项目时，只画出默认配置、配置文件和显式选项的字段来源，不重写解析器。
+
+再把基值放到另一个模块中。预测调用者只写自己能看到的字段时能否通过编译。
+
+<!-- standalone-example: plan-config-private-field -->
+```rust,compile_fail,E0451
+mod settings {
+    pub struct Config { pub limit: u32, revision: u32 }
+    pub fn load() -> Config { Config { limit: 1, revision: 2 } }
+}
+fn main() {
+    let old = settings::load();
+    let _next = settings::Config { limit: 8, ..old };
+}
+```
+
+即使 revision 是可复制的整数，调用者也无权在这里构造含私有字段的值。比较在模块内提供修改方法与直接公开字段各自保留了哪些约束。这个错误与上例整体被部分移动的错误原因不同。
+
+[官方参考](https://doc.rust-lang.org/reference/expressions/struct-expr.html)。
+
+同课配套阅读 · [默认枚举与跨库边界](common-derived-traits.md#lesson-s06)

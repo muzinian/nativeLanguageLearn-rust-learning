@@ -1,5 +1,7 @@
 # Rust 函数、方法、关联函数与闭包
 
+> **后续定点教学** · [S09 一份元组参数还是两个参数](#lesson-s09) · [S10 函数指针、嵌套函数和可调用字段](#lesson-s10)
+
 > **自学导航**：先备——let、表达式与返回值；方法部分先看 struct/impl。<br>
 > **首读与速查**：先读 §1；§2～4 配合结构体。闭包首读按 §5 → §6正文 → §6.4 → §6.5 → §6.6；§6.1～6.3 是结合迭代器的应用，随后阅读。保留原小节编号以兼容已有链接。<br>
 > **可观察目标**：区分自由函数、关联函数和三种接收者；解释闭包值、捕获、调用trait与move，并验证所有权变化。<br>
@@ -631,7 +633,7 @@ fn main() {
 
 复习先作答，答案见[闭包自测](practice-and-review.md#closures)：三个调用接口分别接收什么？为什么FnMut约束不等于变量自动可变？supertrait是否生成实现？move加clone和move加直接返回原String为什么不同？正确预测后，还需通过运行、编译失败验证或实际管线迁移形成证据。
 
-后续按真实需要补充：线程回调的Send与生命周期约束、异步闭包、复杂捕获精度、高阶生命周期约束、装箱闭包和函数指针转换。当前不手写不稳定的Fn系列实现，不为讲闭包引入完整异步或unsafe课程。
+原 33 讲线程回调要求，随后按 [S09 参数模式](#lesson-s09)和 [S10 函数指针](#lesson-s10) 推进，[S15](../rust-lifetimes-lesson.md#lesson-s15) 再读高阶约束，[S16](async-and-futures.md#lesson-s16) 辨认异步闭包。复杂捕获精度按需扩展。当前不手写不稳定的Fn系列实现，不为讲闭包引入完整异步或unsafe课程。
 
 ## 7. 何时用函数，何时用宏
 
@@ -657,3 +659,63 @@ fn line_matches(...) -> bool
 - [Rust Reference：Functions](https://doc.rust-lang.org/reference/items/functions.html)
 - [Rust Reference：Associated items](https://doc.rust-lang.org/reference/items/associated-items.html)
 - [Rust Reference：Closure expressions](https://doc.rust-lang.org/reference/expressions/closure-expr.html)
+
+<a id="lesson-s09"></a>
+
+## S09　一份元组参数还是两个参数
+
+> 前期补课 · 原属第 3 周借用、第 6 周迭代、原 7.1 管线 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s09)
+> 先备与顺序 · S02、S08 → 引用模式 → 函数、闭包与循环参数。验收时，从扫描管线一行推导参数个数、类型和权限，换成借用迭代。
+
+冒号左侧是不可反驳模式，右侧是整个参数的类型。闭包竖线内同样可以解构。先数参数，再从调用者推导每个绑定。
+
+<!-- standalone-example: plan-parameter-patterns -->
+```rust
+struct Id(u8);
+fn raw(Id(n): Id) -> u8 { n }
+fn sum((a, b): (u8, u8)) -> u8 { a + b }
+fn main() {
+    let pair = |(a, b)| a + b;
+    let two = |a, b| a + b;
+    assert_eq!(pair((1, 2)), two(1, 2));
+    let values = [Id(2), Id(3)].map(raw);
+    let mut iter = values.iter().map(|&n| n + 1);
+    assert_eq!(iter.next(), Some(3));
+    assert_eq!(sum((values[0], values[1])), 5);
+}
+```
+
+`raw` 接收一个 Id，`pair` 接收一个元组，`two` 接收两个参数。`iter()` 产出 `&u8`，所以 `|&n|` 得到可复制的 u8。改为 `filter` 时谓词收到 `&Item`。回看 `enumerate().map(|(index, line)| …)`，写出两个绑定的类型，再解释为何不能去掉圆括号。
+
+[官方参考](https://doc.rust-lang.org/reference/items/functions.html)。
+
+同课配套阅读 · [引用模式与绑定模式](patterns-and-bindings.md#lesson-s09)
+
+<a id="lesson-s10"></a>
+
+## S10　函数指针、嵌套函数和可调用字段
+
+> 前期补课 · 原属第 1 周函数、第 5 周方法、第 6 周回调 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s10)
+> 先备与顺序 · S09 参数 → 函数项、嵌套项与闭包 → 调用语法。验收时，同名方法和字段各调用一次，解释捕获限制。
+
+小写 `fn(u8) -> u8` 是函数指针类型。具名函数项和不捕获环境的普通闭包能转换为相应函数指针。大写 `Fn` 表示调用能力。先预测同名的两处调用分别使用哪一段代码。
+
+<!-- standalone-example: plan-call-field -->
+```rust
+struct Rule { apply: fn(u8) -> u8 }
+impl Rule {
+    fn apply(&self, n: u8) -> u8 { n + 10 }
+}
+fn main() {
+    fn twice(n: u8) -> u8 { n * 2 }
+    let rule = Rule { apply: twice };
+    assert_eq!((rule.apply)(3), 6);
+    assert_eq!(rule.apply(3), 13);
+    let inc: Option<fn(u8) -> u8> = Some(|x| x + 1);
+    assert_eq!(inc.unwrap()(3), 4);
+}
+```
+
+括号强制先读字段，再调用。嵌套的 `twice` 仍是具名函数，不能捕获外层变量或直接复用外层类型参数。给过滤回调加上运行时阈值，说明为什么这时可以选闭包加泛型约束。
+
+[官方参考](https://doc.rust-lang.org/reference/types/function-pointer.html)。

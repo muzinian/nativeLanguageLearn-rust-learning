@@ -1,5 +1,7 @@
 # Rust 标识符与命名规则
 
+> **后续定点教学** · [S04 原始标识符](#lesson-s04)
+
 > **自学导航**：先备——认识变量、函数与类型名称。<br>
 > **首读与速查**：全文是随用随查的风格参考，不需要先背命名表。<br>
 > **可观察目标**：区分 _ 与 _name，正确命名变量和类型。<br>
@@ -104,3 +106,27 @@ match value {
 - [Rust API Guidelines：Naming](https://rust-lang.github.io/api-guidelines/naming.html)
 - [Rust Reference：Identifiers](https://doc.rust-lang.org/reference/identifiers.html)
 - [Rust Reference：Keywords](https://doc.rust-lang.org/reference/keywords.html)
+
+<a id="lesson-s04"></a>
+
+## S04　原始标识符
+
+> 前期补课 · 原属第 4 周模块，接原 7.2  · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s04)
+> 先备与顺序 · S02 字段 → 路径、改名与重导出 → 跨 crate 测试。验收时，从公开路径找到实现，验证私有构造器，完成 v0.3。
+
+读旧库时，`r#type` 把关键字当作标识符，`r#gen` 可处理 2024 版保留的 gen。前缀不属于实际名称。与原始字符串的区别是后面没有字符串引号。
+
+<!-- standalone-example: plan-raw-name -->
+```rust
+struct Field { r#type: u8 }
+fn main() {
+    let r#gen = Field { r#type: 3 };
+    assert_eq!(r#gen.r#type, 3);
+}
+```
+
+试着在声明和访问处各去掉一次前缀，观察报错位置。`self`、`Self`、`crate` 和 `super` 不能照此改作普通名称。
+
+[官方参考](https://doc.rust-lang.org/reference/identifiers.html)。
+
+同课配套阅读 · [从库根追到真正的定义](crates-modules-paths-visibility.md#lesson-s04)

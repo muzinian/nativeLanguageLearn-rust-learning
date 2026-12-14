@@ -1,5 +1,7 @@
 # Rust 迭代、循环与变量遮蔽
 
+> **后续定点教学** · [S11 收集目标与遇错停止](#lesson-s11)
+
 > **自学导航**：先备——for、Option、集合与借用；协议实现另需 trait/关联类型。<br>
 > **首读与速查**：先读 §1～7 与 §9.1～9.3、§9.7～9.8；§8 是项目案例，其他 §9 子节按需深入。<br>
 > **可观察目标**：区分集合与迭代状态，判断三种遍历的 Item 和所有权。<br>
@@ -39,7 +41,7 @@ fn next(&mut self) -> Option<Self::Item>
 
 它需要 `&mut self`，以便更新迭代状态；有元素时返回 `Some(item)`，本次没有元素时返回 `None`。`for` 遇到首次 `None` 就停止；一般迭代器不保证后续调用永远为 `None`，详见第 9 节。
 
-`std::env::args()` 的元素类型是 `String`，第一个元素是程序路径或程序名，所以 LogLens 会先取一次并忽略。
+`std::env::args()` 的元素类型是 `String`，[首项通常是程序路径或程序名](https://doc.rust-lang.org/std/env/fn.args.html)，调用方可以传入其他文本，甚至可能没有首项。LogLens 按惯例尝试取一次并忽略。
 
 ## 2. `for` 循环
 
@@ -644,6 +646,8 @@ countdown.next(); // 使用已移动值，不是因为remaining为0而禁止调�
 
 ### 9.12 count 为什么不用自己实现，以及它怎样消费所有权
 
+先备补充：如果“trait能提供方法体、实现者可以省略或覆盖该方法”还没有建立模型，先读[默认方法§1.1](traits-implementations-dispatch.md#default-methods)，再看本节；下面的count说明不能替代该基础教学。与IntoIterator通用实现的区别集中见[实现来源§2.2](traits-implementations-dispatch.md#implementation-sources)。
+
 这里的“自动实现”应准确理解为：`Iterator` trait 已经提供了 `count` 的默认方法体。我们的 `impl Iterator for Countdown` 定义了 `Item` 和 `next`，没有覆写 `count`，因此可以直接使用默认方法。
 
 不是编译器看到 `remaining` 字段后自动生成计数逻辑，也不是要求每个迭代器都保存一个长度字段。默认计数只依赖迭代协议，不需要知道具体类型内部如何保存状态。这与上一节标准库为迭代器统一实现 `IntoIterator` 是两个不同机制：前者是 trait 的默认方法，后者是 trait 的通用实现。
@@ -1018,13 +1022,13 @@ fn main() {
 
 复习：将数字数组换成String数组，分别说明两种map的闭包参数类型、原数组是否还能用。参考：[数组map](https://doc.rust-lang.org/std/primitive.array.html#method.map)、[Iterator::map](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.map)。
 
-## 10. 当前尚未系统学习的边界
+## 10. 阶段记录与后续落点
 
-我们已经使用标准迭代器，但尚未完整学习：
+已有记录和后续安排如下。
 
 - `Iterator::Item` 已在Countdown指导实现中实践；for接入预测误保留Some、count后不能调用的原因误归于耗尽，均已解释纠正。2026-11-18接入断言已运行通过：先取4后for收集[3,2,1]，独立实例先取4后count为3；仍按指导下完成记录；
 - `iter`、`iter_mut`、`into_iter` 三种遍历实验均已验证；IntoIterator关联类型约束预测曾需要纠正，不能认定独立迁移已通过；
-- 惰性map、take与filter顺序最小模型见§9.14～9.16；普通同步闭包基础见函数页§5～6。结果收集、错误边界与日志管线迁移继续在第7周学习；
+- 惰性map、take与filter顺序最小模型见§9.14～9.16；普通同步闭包基础见函数页§5～6。原 31 已完成指导下的管线迁移，参数模式见 [S09](functions-methods-closures.md#lesson-s09)，结果收集和遇错停止见 [S11](#lesson-s11)；
 - 最小自定义迭代器Countdown与领域集合LogRecords已指导下完成；不再重复实现，不据此标记独立迁移通过。
 
 按 2026-10-22 的课时重排，系统集合与迭代协议位于第 6 周第 2～5 课，惰性管线迁移位于第 7 周第 1 课；不再另开“第 5 周后置”课程，也不把本页示例当作已掌握证据。
@@ -1038,3 +1042,29 @@ fn main() {
 - [Rust 标准库：`Vec` 的 `IntoIterator` 实现](https://doc.rust-lang.org/std/vec/struct.Vec.html#impl-IntoIterator-for-Vec%3CT,+A%3E)
 - [Rust 标准库：`BufRead::lines`](https://doc.rust-lang.org/std/io/trait.BufRead.html#method.lines)
 - [Rust Reference：Scopes](https://doc.rust-lang.org/reference/names/scopes.html)
+
+<a id="lesson-s11"></a>
+
+## S11　收集目标与遇错停止
+
+> 前期补课 · 原属第 6 周集合、原 7.1 惰性管线 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s11)
+> 先备与顺序 · S09、S03 → 目标类型 → Result 收集。验收时，用第三项计数区分遇错停止与收集每项结果。
+
+`collect` 通过目标类型选择收集方式。`Vec<_>` 收集每一项，`Result<Vec<_>, _>` 尝试逐项取成功值，遇到首个错误就返回。先预测每次实际读取几个元素。
+
+<!-- standalone-example: plan-short-collect -->
+```rust
+fn main() {
+    let input = [Ok(1), Err("bad"), Ok(3)];
+    let all: Vec<_> = input.iter().copied().collect();
+    assert_eq!(all.len(), 3);
+    let mut it = input.into_iter();
+    let stopped = it.by_ref().collect::<Result<Vec<_>, _>>();
+    assert_eq!(stopped, Err("bad"));
+    assert_eq!(it.next(), Some(Ok(3)));
+}
+```
+
+`copied()` 把这里可复制的元素从引用变回值。`by_ref()` 临时借用迭代器，方便观察它停在哪里。第一处也可改成 `collect::<Vec<_>>()`。`?` 接在第二次收集之后才负责向外层返回错误。迁移到“前 N 条”场景时，解释为什么不能先把整个文件收集完再截断。
+
+[官方参考](https://doc.rust-lang.org/std/iter/trait.Iterator.html)。

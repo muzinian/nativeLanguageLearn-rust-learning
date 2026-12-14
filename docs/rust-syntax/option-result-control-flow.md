@@ -1,5 +1,7 @@
 # Rust `Option` / `Result` 与控制流
 
+> **后续定点教学** · [S03 在哪一层转换错误](#lesson-s03)
+
 > **自学导航**：先备——enum、match、函数返回值；组合方法另需闭包。<br>
 > **首读与速查**：首读 §1～10；§11～13 在掌握闭包后读；整数错误分流按需查。<br>
 > **可观察目标**：区分缺失、错误、传播和 panic，不丢失必要诊断。<br>
@@ -35,6 +37,95 @@ enum Result<T, E> {
 Rust 不用异常基类继承体系组织 Result 错误。标准库提供 `std::error::Error` trait，用于统一错误接口；它要求实现 Debug、Display，并可通过 source 提供底层原因。实现它便于错误报告工具及通用库协作，但不是使用 Err 或匹配 Result 的先决条件。`#[derive(Debug, PartialEq)]` 不会自动实现 Display 或 Error；此时可用 `{:?}` 调试打印，不能仅凭 Debug 使用 `{}`。
 
 资料：[Error](https://doc.rust-lang.org/std/error/trait.Error.html)、[Result](https://doc.rust-lang.org/std/result/enum.Result.html)。变体的括号和字段见[枚举变体形状](structs-enums-impl.md#31-变体的三种形状)。
+
+### 1.2 标准错误接口：为什么有Display还需要Error
+
+第7周第2课在完成Display与main统一显示后首读。先备：trait实现与约束、Debug/Display、Option，以及[默认方法与空impl](traits-implementations-dispatch.md#default-methods)。先确认能解释必需方法、默认体与覆盖，再使用本节例子；未建立模型时先回到该小节，不以空impl是否能编译出题猜测。目标：区分“可以作为Err携带的数据”“可以显示文本”“可以被通用错误工具作为错误处理”这三件事；暂不要求改造全部业务错误类型。
+
+具体调用者知道AppError的变体，可以自行match。但通用错误报告器不应认识每个项目的枚举；Error提供标准错误接口，包括通过source方法访问下层原因。Display规定怎么生成文本，不自动把结构化下层错误交给调用者。
+
+Error要求实现者也实现Debug与Display，这是supertrait约束，不是结构体继承。已有Debug和Display不会自动获得Error，通常仍需显式impl。Error的方法具有默认实现；source默认返回None，所以没有下层错误的类型可以写空实现。下面是完整独立例子，不是让LogLens的AppError忽略已有错误来源：
+
+<!-- standalone-example: standard-error-leaf -->
+```rust
+use std::error::Error;
+use std::fmt;
+
+#[derive(Debug)]
+struct MissingKeyword;
+
+impl fmt::Display for MissingKeyword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "missing keyword")
+    }
+}
+
+impl Error for MissingKeyword {}
+
+fn describe(error: &impl Error) -> String {
+    format!("{error}")
+}
+
+fn main() {
+    let error = MissingKeyword;
+    assert_eq!(describe(&error), "missing keyword");
+    assert!(error.source().is_none());
+}
+```
+
+`impl Error for MissingKeyword {}`声明这个类型实现标准错误接口，复用默认方法，并不是生成Display；Display是上面单独实现的。`describe`借用某个实现Error的值，因Error要求Display，所以可以格式化。导入Error使trait方法source可通过方法语法调用。None表示这个错误没有对外提供下层原因，不表示当前没有错误。
+
+本例类型没有下层错误，默认None合适；项目的ReadFile、WriteOutput已经保存io::Error，不能因为空实现能编译就认定错误链也已完成。名为source的字段不等于Error::source方法，标准库不会按字段名自动连线。source返回Option中的共享引用；完整签名及外层引用与内层'static约束的区别见[生命周期§12.3](../rust-lifetimes-lesson.md#123-dyn-error--static有两层约束)，逐项理解后再实现。
+
+实现Error不会自动打印、退出、panic或生成异常抛出机制；Result仍允许使用未实现Error的E。后续按当前输出边界需要逐步接入，不为了满足一个trait而重做全部错误分类。
+
+复习：AppError::Usage与AppError::WriteOutput分别有没有一个已经保存的、可以提供给报告器的下层错误值？根据字段回答，不根据错误的名称猜测。
+
+参考：[std::error::Error](https://doc.rust-lang.org/std/error/trait.Error.html)。
+
+### 1.3 完整小模型：外层错误拥有、source方法借出
+
+先读[生命周期§12](../rust-lifetimes-lesson.md#12-static-的两个常见位置)，区分引用借用期与对象类型约束。本例仅用于解释标准错误来源，不代写AppError的完整实现，不要求复制到生产代码。
+
+SaveError拥有一个io::Error字段。Display生成外层说明；Error::source借出下层错误，不复制数据，不移交所有权。`Some(&self.source)`中的字段访问先定位拥有的字段，再通过&借用；返回类型要求的是Error trait object引用，编译器把&io::Error转换到该接口，因为io::Error满足Error及'static约束。这不是把错误变成String，也不是在堆上重新创建错误。
+
+<!-- standalone-example: standard-error-wrapper-source -->
+```rust
+use std::error::Error;
+use std::fmt;
+
+#[derive(Debug)]
+struct SaveError {
+    source: std::io::Error,
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "save failed: {}", self.source)
+    }
+}
+
+impl Error for SaveError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
+fn main() {
+    let error = SaveError {
+        source: std::io::Error::other("disk unavailable"),
+    };
+    let cause = error.source().expect("cause should exist");
+    assert_eq!(error.to_string(), "save failed: disk unavailable");
+    assert_eq!(cause.to_string(), "disk unavailable");
+    // 原错误仍然可用；只有显示成String时才创建相应的文本结果。
+    assert_eq!(error.to_string(), "save failed: disk unavailable");
+}
+```
+
+字段`error.source`与方法`error.source()`名字相同但作用不同：前者是保存的数据，后者是标准接口调用。`use std::error::Error`让trait方法可通过方法语法使用。expect仅用于此示例验证一定存在的下层错误，通用调用者必须处理source返回None的情况。
+
+返回引用的有效期仍受对外层error的借用约束。保存io::Error的是外层error，不是cause引用；不能在cause后续仍使用时先drop(error)。完整来源链的接口让报告器无需知道具体字段名，也能逐层访问原因；Display本身只提供文本，不代替source。
 
 ## 2. 根据控制流目的选择语法
 
@@ -751,9 +842,8 @@ match "18446744073709551616".parse::<u64>() {
 ## 17. 后续再学
 
 - `and_then`、`transpose` 等方法的独立练习与项目迁移（本页已介绍／速查，不代表已掌握）；
-- `Fn` / `FnMut` / `FnOnce` 的完整捕获与调用规则；
-- `From` 与 `?` 的错误类型转换；
-- 自定义错误类型与错误来源链；
+- [捕获和调用规则](functions-methods-closures.md)，原 31 结合迭代器，33 迁移到线程。
+- 原 32 复核来源链，S01 讲对象方法，S02 读别名，[S03](#lesson-s03) 讲 `From` 与 `?` 的转换和项目接入。
 - panic 与可恢复错误的边界。
 
 ## 18. 官方资料
@@ -764,3 +854,39 @@ match "18446744073709551616".parse::<u64>() {
 - [Rust 标准库：`Option`](https://doc.rust-lang.org/std/option/enum.Option.html)
 - [Rust 标准库：`Result`](https://doc.rust-lang.org/std/result/enum.Result.html)
 - [Rust Reference：Question mark expression](https://doc.rust-lang.org/reference/expressions/operator-expr.html#the-question-mark-operator)
+
+<a id="lesson-s03"></a>
+
+## S03　在哪一层转换错误
+
+> 前期补课 · 原属第 2 周错误传播，接原 7.2  · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s03)
+> 先备与顺序 · S01、S02 → 接入项目 Error → 读别名、From 和 ?。验收时，分别指出转换位置与返回边界，保留底层错误。
+
+先区分返回相同错误和改变错误类型。`From<A> for B` 提供从 A 到 B 的无失败转换，同时可通过通用实现使用 `Into<B>`。可能拒绝输入时用 `TryFrom` 或 `TryInto`。下面只在两个 Result 间分析 `?`。先预测无效输入时会不会访问字段或执行加法。
+
+<!-- standalone-example: plan-propagate-conversion -->
+```rust
+struct Invalid;
+struct ReadError(Invalid);
+struct Score { parts: [u8; 1] }
+
+impl From<Invalid> for ReadError {
+    fn from(e: Invalid) -> Self { ReadError(e) }
+}
+fn read(ok: bool) -> Result<Score, Invalid> {
+    if ok { Ok(Score { parts: [9] }) } else { Err(Invalid) }
+}
+fn total(ok: bool) -> Result<u8, ReadError> {
+    Ok(read(ok)?.parts[0].saturating_add(1))
+}
+fn main() {
+    assert!(matches!(total(true), Ok(10)));
+    assert!(matches!(total(false), Err(ReadError(Invalid))));
+    let small: Result<u8, _> = 300_u16.try_into();
+    assert!(small.is_err());
+}
+```
+
+失败时从 `total` 返回转换过的错误，后缀链停止。成功时才得到 Score、索引再调用方法。若要附上文件名等调用现场信息，可用 `map_err` 显式构造外层错误。转换不会自动实现 `Error::source`。迁移时画出扫描管线内外两个 `?` 的出口，说明哪一处能取得路径。参见 [From](https://doc.rust-lang.org/std/convert/trait.From.html)。
+
+[官方参考](https://doc.rust-lang.org/reference/expressions/operator-expr.html)。

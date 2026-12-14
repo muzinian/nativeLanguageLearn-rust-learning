@@ -2,7 +2,9 @@
 
 配套[阅读路线](getting-started.md)。每个主题先独立回答两问，再打开解析；代码块相互独立，正常片段可放进练习工程的 `main`，完整程序则直接使用。这里只使用独立小例子，不填写 LogLens 当前核心练习。
 
-建议每次选 2～3 个薄弱主题。记录日期、预测、实验结果及修正理由；隔几天换一个输入或业务情境再测。日期间隔是复习建议，不是个人掌握证据。
+课程内按总计划第8节每次最多选两个小能力点、复习不超过10分钟，不要求一次做完某个主题的所有题。新内容先讲再练，不以本页代替预讲。记录日期、预测、实验结果及修正理由；需要延迟验证时按唯一复习队列安排。日期间隔是复习建议，不是个人掌握证据。
+
+按新计划学习时，可直接进入[补课自测](#supplement-checks)或[S25 陌生源码演练](#lesson-s25)。
 
 <a id="values"></a>
 ## 1. 绑定、类型与表达式
@@ -411,6 +413,47 @@ assert_eq!(dynamic(&item), "book");
 
 </details>
 
+<a id="trait-default-check"></a>
+### 13.1 默认方法与实现来源（先完成预讲再选用）
+
+这是第13组的可选检查，不是额外一套考试；用于替换一次同构trait练习。
+
+1. 对下面的代码，分别写出两次greeting的结果；再判断删除Silent的greeting实现，或把Silent的整个impl改为空时会怎样。解释trait为什么能调用name。
+2. 对比“实现Display后能调用to_string”和“Error实现没写source仍可调用source”：实现来源分别是什么？如果只删除一个包装结构体中转发给内部对象的方法，调用者还能直接对外层使用该方法吗？
+
+```rust
+trait Greet {
+    fn name(&self) -> &str;
+    fn greeting(&self) -> String { format!("hello, {}", self.name()) }
+}
+struct Normal;
+impl Greet for Normal {
+    fn name(&self) -> &str { "Ada" }
+}
+struct Silent;
+impl Greet for Silent {
+    fn name(&self) -> &str { "robot" }
+    fn greeting(&self) -> String { String::from("...") }
+}
+let first = Normal.greeting();
+let second = Silent.greeting();
+# assert_eq!(first, "hello, Ada");
+# assert_eq!(second, "...");
+```
+
+<details>
+<summary>完成预测后核对</summary>
+
+分别是hello, Ada与...。只删除Silent的greeting，会复用默认方法，结果为hello, robot；整个impl改为空则缺少必需的name，无法编译。name是trait契约，不是编译器猜测存在字段。
+
+ToString来自标准库的通用实现；source来自Error的默认方法体。包装结构体不会自动提升内部字段的方法；若外层没有其他适用实现或方法解析途径，删除显式委托后就不能这样调用。普通字段组合不等同于智能指针的自动解引用。
+
+“空 Error impl 使用的是通用实现”是易混表述：该 impl 是自己明确写出的，省略的是 source 方法。只实现 Debug 与 Display 不会自动得到 Error。通用实现则已经为满足约束的类型提供了 trait 实现，不能再通过一份重叠 impl 覆盖它。完整对照及可运行示例见[默认方法与通用实现](traits-implementations-dispatch.md#default-vs-blanket)。
+
+迁移只选一个：把问候语改为设备标签，实现一个默认与一个定制版本，并说明为何不能省略编号方法。不要重写LogLens或再做整套迭代器。参见[默认方法](traits-implementations-dispatch.md#default-methods)、[实现来源](traits-implementations-dispatch.md#implementation-sources)与[组合](structs-enums-impl.md#composition-delegation)。
+
+</details>
+
 <a id="modules"></a>
 ## 14. 模块、命名、宏与工具
 
@@ -471,3 +514,434 @@ assert_eq!((large - small).as_millis(), 200);
 验收需同时给出机制解释、独立实现和运行证据。仅做题或查看解析不能证明迁移；需要提示时如实记为“指导下完成”。不提供该综合任务的完整实现，避免将参考代码误计为独立能力。
 
 维护验证命令见[入门页](getting-started.md#6-可重复验证与资料)。题目与解析中每个 Rust 代码块都独立；编译失败例同时指定预期错误编号。
+
+<a id="supplement-checks"></a>
+
+## 17. 按执行课号自测
+
+完成相应教学后任选当前一题。先独立预测并写出判断依据，再打开解析。涉及实际运行的题，保留自己的编译或测试结果。教师不将本页的参考解释记为学习证据。
+
+<a id="check-s01"></a>
+
+### S01　单元结构体与对象方法
+
+对一个局部变量借用得到的对象，为什么可以调用只定义在 `impl dyn Trait + 'static` 的助手？是否要求变量永不释放？
+
+<details>
+<summary>核对推理</summary>
+
+检查实现类型是否满足对象约束，外层借用仍可很短。只有对象视图有该固有方法。
+
+回查本课 · [无字段也能构造值](structs-enums-impl.md#lesson-s01) → [对象自身的固有方法](traits-implementations-dispatch.md#lesson-s01)
+
+</details>
+
+<a id="check-s02"></a>
+
+### S02　包装类型与别名
+
+把 `struct Tag(u8);` 改成 `type Tag = u8;` 后，`map(Tag)` 仍能用吗？
+
+<details>
+<summary>核对推理</summary>
+
+别名不会生成构造器。原来传入的是可调用的元组结构体构造器。
+
+回查本课 · [元组结构体与构造器](structs-enums-impl.md#lesson-s02) → [别名、默认参数和两个等号](generic-arguments-and-inference.md#lesson-s02)
+
+</details>
+
+<a id="check-s03"></a>
+
+### S03　跨类型传播
+
+`read()?.field` 的 read 失败时，字段会被访问吗？错误从哪层返回？
+
+<details>
+<summary>核对推理</summary>
+
+后缀停止，在当前可传播的函数或闭包中返回。返回另一错误类型时检查是否有对应的 From，额外上下文需要显式处理。
+
+回查本课 · [在哪一层转换错误](option-result-control-flow.md#lesson-s03)
+
+</details>
+
+<a id="check-s04"></a>
+
+### S04　库入口与可见性
+
+库根重导出 `pub struct Key(u32);`。外部可写 `Key(2)` 吗？
+
+<details>
+<summary>核对推理</summary>
+
+公开路径暴露类型，字段仍私有。再找公开构造方法。
+
+回查本课 · [原始标识符](identifiers-and-naming.md#lesson-s04) → [从库根追到真正的定义](crates-modules-paths-visibility.md#lesson-s04)
+
+</details>
+
+<a id="check-s05"></a>
+
+### S05　退出、作用域和清理
+
+正常路径提前调用 `drop(b)` 后，作用域结束会再次释放 b 吗？
+
+<details>
+<summary>核对推理</summary>
+
+传入 drop 已消费 b。比较提前返回的路径，逐个圈出仍在作用域内的值。
+
+回查本课 · [丢弃、重新赋值与发散](bindings-expressions-control-flow.md#lesson-s05) → [提前返回时谁负责清理](../rust-ownership-borrowing-lesson.md#lesson-s05)
+
+</details>
+
+<a id="check-s06"></a>
+
+### S06　结构体更新与默认值
+
+旧值含两个 String 和一个 u8，更新时只显式提供第一个 String，原值哪些字段仍可用？
+
+<details>
+<summary>核对推理</summary>
+
+对普通未实现 Drop 的结构体，第二个 String 移出。第一个 String 与 u8 仍可读，不能再整体使用。
+
+回查本课 · [结构体更新与部分移动](structs-enums-impl.md#lesson-s06) → [默认枚举与跨库边界](common-derived-traits.md#lesson-s06)
+
+</details>
+
+<a id="check-35"></a>
+
+### 35　Deref 与借用目标
+
+克隆一个共享配置的 Arc 后，能否仅凭两个句柄都可变就改写内部数据？
+
+<details>
+<summary>核对推理</summary>
+
+不能。句柄可重绑与目标有独占权限不同，需要合适的共享访问协议。
+
+回查本课 · [从包装值借到目标类型](method-resolution-and-conversions.md#lesson-35)
+
+</details>
+
+<a id="check-s07"></a>
+
+### S07　字节与数值写法
+
+`b'x'` 与 `b"x"` 分别能否直接与一个 u8 比较？
+
+<details>
+<summary>核对推理</summary>
+
+前者就是 u8，后者为字节数组引用，可以先取元素再比较。
+
+回查本课 · [从数字写法恢复值与类型](primitive-types-tuples-unit.md#lesson-s07) → [一个字节和一段字节](strings-chars-bytes.md#lesson-s07) → [终点是否属于切片](sequential-collections.md#lesson-s07)
+
+</details>
+
+<a id="check-s08"></a>
+
+### S08　组合模式与条件链
+
+`[b'0'..=b'9', rest @ ..]` 可否匹配空切片和仅一个数字的切片？
+
+<details>
+<summary>核对推理</summary>
+
+必须存在第一项。只含一个数字时剩余段为空。
+
+回查本课 · [分支、长度与剩余段](patterns-and-bindings.md#lesson-s08)
+
+</details>
+
+<a id="check-s09"></a>
+
+### S09　参数位置与引用模式
+
+若 `Item = &u8`，map 和 filter 各自把什么交给闭包？
+
+<details>
+<summary>核对推理</summary>
+
+map 按值给 Item 即一层引用，filter 的谓词接收 &Item 即两层。再推导引用模式拆了几层。
+
+回查本课 · [引用模式与绑定模式](patterns-and-bindings.md#lesson-s09) → [一份元组参数还是两个参数](functions-methods-closures.md#lesson-s09)
+
+</details>
+
+<a id="check-s10"></a>
+
+### S10　可调用字段与函数指针
+
+`(r.f)(1)` 与 `r.f(1)` 先寻找什么？
+
+<details>
+<summary>核对推理</summary>
+
+前者先读取字段再调用，后者进行方法查找。运行时捕获外层值的闭包通常不能转成函数指针。
+
+回查本课 · [函数指针、嵌套函数和可调用字段](functions-methods-closures.md#lesson-s10)
+
+</details>
+
+<a id="check-s11"></a>
+
+### S11　收集和短路
+
+三个 Result 的中间项为 Err，收集到 `Vec<_>` 与 `Result<Vec<_>, _>` 分别读到哪里？
+
+<details>
+<summary>核对推理</summary>
+
+前者收集全部三项，后者在第二项停止并返回错误。
+
+回查本课 · [收集目标与遇错停止](iteration-loops-shadowing.md#lesson-s11)
+
+</details>
+
+<a id="check-s12"></a>
+
+### S12　属性与编译条件
+
+未启用某 feature 时，普通 `if cfg!(…)` 里能否引用仅在该 feature 下定义的类型？
+
+<details>
+<summary>核对推理</summary>
+
+两支仍需通过检查。用 cfg 属性控制引用所在的项或代码块，再核对是否仍有未受保护的引用。
+
+回查本课 · [属性作用域与条件编译](macros-attributes-testing.md#lesson-s12)
+
+</details>
+
+<a id="check-s13"></a>
+
+### S13　测试与诊断宏
+
+能把必须执行的一次读取放到 `debug_assert!` 里吗？
+
+<details>
+<summary>核对推理</summary>
+
+不能依赖调试断言求值。先执行操作并处理真实失败，断言只检查附加条件。
+
+回查本课 · [测试选择与调试输出](macros-attributes-testing.md#lesson-s13)
+
+</details>
+
+<a id="check-s14"></a>
+
+### S14　限定路径与约束
+
+`<T as Readable>::Value: Copy` 能推出 T 可复制吗？
+
+<details>
+<summary>核对推理</summary>
+
+约束的是投影结果。用持有 String 却返回 u8 的实现做反例。
+
+回查本课 · [有条件的实现与放宽大小约束](generic-arguments-and-inference.md#lesson-s14) → [完全限定调用与关联类型投影](traits-implementations-dispatch.md#lesson-s14)
+
+</details>
+
+<a id="check-s15"></a>
+
+### S15　借用期限与回调
+
+只接受静态字符串的函数能满足 `for<'a> Fn(&'a str)` 吗？
+
+<details>
+<summary>核对推理</summary>
+
+不行，调用者可以传入借自局部变量的字符串。
+
+回查本课 · [谁需要活得更久](../rust-lifetimes-lesson.md#lesson-s15)
+
+</details>
+
+<a id="check-s16"></a>
+
+### S16　Future 与等待
+
+创建含 `async move` 的块后直接丢弃，捕获和函数体的执行各发生了什么？
+
+<details>
+<summary>核对推理</summary>
+
+创建时即可移入捕获值，未经轮询不会推进块体。丢弃 Future 会释放其持有的值。
+
+回查本课 · [从创建到等待](async-and-futures.md#lesson-s16)
+
+</details>
+
+<a id="check-s17"></a>
+
+### S17　异步接口与宏入口
+
+`Poll<Result<T, E>>` 的 Pending 和 Ready 中的 Err 有何区别？
+
+<details>
+<summary>核对推理</summary>
+
+前者尚未得到输出，后者这次计算已经给出失败结果。先 await 得到 Result，再由问号处理。
+
+回查本课 · [接收者和异步契约](async-and-futures.md#lesson-s17) → [路径宏与属性宏](macros-attributes-testing.md#lesson-s17)
+
+</details>
+
+<a id="check-s18"></a>
+
+### S18　位掩码与常量求值
+
+`n & 1 == 1` 怎样加括号？换成 `&&` 可以吗？
+
+<details>
+<summary>核对推理</summary>
+
+先计算按位与，再比较。逻辑与需要布尔值且会短路。
+
+回查本课 · [先分组再解码](operators-and-punctuation.md#lesson-s18) → [常量求值和静态项](bindings-expressions-control-flow.md#lesson-s18)
+
+</details>
+
+<a id="check-s19"></a>
+
+### S19　关联常量与常量泛型
+
+`Buf<3>` 与 `Buf<4>` 能否放到同一具体元素类型的数组中？
+
+<details>
+<summary>核对推理</summary>
+
+按同一泛型声明直接实例化得到两个不同类型。要统一表示才可组合。
+
+回查本课 · [参数是类型还是数值](generic-arguments-and-inference.md#lesson-s19)
+
+</details>
+
+<a id="check-s20"></a>
+
+### S20　借用型关联输出
+
+`Self::Part<'a>` 的 a 属于一次调用还是整个容器实例？
+
+<details>
+<summary>核对推理</summary>
+
+看签名如何把参数带给关联类型。示例使用本次接收者借用，输出可随每次借用变化。
+
+回查本课 · [借用型关联输出与返回类型捕获](traits-implementations-dispatch.md#lesson-s20)
+
+</details>
+
+<a id="check-52"></a>
+
+### 52　AsRef 与 Borrow
+
+字符串键用自定义相等规则时，可以只因能取出 str 就用普通 str 借查吗？
+
+<details>
+<summary>核对推理</summary>
+
+需核对两个表示的相等与哈希语义，能借看不足以证明能按同一键规则查询。
+
+回查本课 · [借看文本与借用查键](keyed-collections.md#lesson-52)
+
+</details>
+
+<a id="check-54"></a>
+
+### 54　按需拥有
+
+Cow 一定比直接返回拥有值节省分配吗？
+
+<details>
+<summary>核对推理</summary>
+
+看借用路径出现频率、修改需求及调用者是否立即转为拥有。用实际路径和测量判断。
+
+回查本课 · [借用或拥有](strings-chars-bytes.md#lesson-54)
+
+</details>
+
+<a id="check-s21"></a>
+
+### S21　格式串和编译期输入
+
+只修改 `include_str!` 所指文件且不重新构建，已有程序会读到新值吗？
+
+<details>
+<summary>核对推理</summary>
+
+内容嵌入构建结果，运行时读取磁盘则是另一种契约。
+
+回查本课 · [格式串与编译期输入](macros-attributes-testing.md#lesson-s21)
+
+</details>
+
+<a id="check-s22"></a>
+
+### S22　读写简单声明宏
+
+宏把同一个表达式展开到两个求值位置，会怎样？
+
+<details>
+<summary>核对推理</summary>
+
+两处都执行时可能计算两次。用计数器或可观察副作用验证。
+
+回查本课 · [从输入匹配到展开](macros-attributes-testing.md#lesson-s22)
+
+</details>
+
+<a id="check-s23"></a>
+
+### S23　裸指针与安全责任
+
+签名中的 `unsafe fn` 和函数体中的 `unsafe { … }` 分别要求谁给证据？
+
+<details>
+<summary>核对推理</summary>
+
+调用者负责满足函数前提。实现者在局部块中说明具体操作的前提为何成立。
+
+回查本课 · [从裸指针到安全契约](unsafe-and-ffi.md#lesson-s23)
+
+</details>
+
+<a id="check-s24"></a>
+
+### S24　ABI 与表示
+
+`repr(C)` 能说明返回缓冲区由谁释放吗？
+
+<details>
+<summary>核对推理</summary>
+
+布局约定不提供资源契约，继续查双方文档中的有效期和配对释放函数。
+
+回查本课 · [外部符号、布局与 C 字符串](unsafe-and-ffi.md#lesson-s24)
+
+</details>
+
+<a id="lesson-s25"></a>
+
+## S25　陌生源码阅读演练
+
+> 在 S24 和 75 后、原 76 前使用。见[主计划](../../RUST_TEACHING_PLAN.md#syntax-schedule)。
+
+选择本轮课堂没有拆解过的库、不同配置和一个调用者。教师只给工作目标、源码版本和允许查阅的接口文档。第一次独立标注前不展示下面的复盘提示。避开曾用作课堂逐行示范的片段。
+
+1. 记录从 crate 根到定义再到调用的路径。切换一个条件，预测哪个名字消失或变更。
+2. 圈出声明的参数、实际类型、约束对象和至少一个嵌套模式。写出每个绑定的类型、所有者和借用来源。
+3. 选择失败或取消路径，指出错误离开哪一层、哪些值在何时释放。先预测一个有区分力的变化，再用测试或编译诊断核对。
+4. 保存版本、文件、行号、预测、实际结果和得到的提示。若需要语法提示才完成，按原归属定位最小缺口，另换材料验证。学习者无需把依赖中的内部实现重写一遍。
+
+<details>
+<summary>独立提交后才打开 · 如何复盘</summary>
+
+若只能说出 API 名字，继续追踪它是导入、别名、关联项还是宏生成。若知道输出却说不清值的去向，交换一个 Copy 和非 Copy 字段再试。若只跑通默认配置，换一条条件分支查证。正式验收在原阶段 16 换全新调用方，不能复用本次答案。
+
+</details>

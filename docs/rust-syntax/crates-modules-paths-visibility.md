@@ -1,5 +1,7 @@
 # Rust Crate、模块、路径与可见性
 
+> **后续定点教学** · [S04 从库根追到真正的定义](#lesson-s04)
+
 > **自学导航**：先备——能运行 Cargo 项目并定义函数/结构体。<br>
 > **首读与速查**：按 §1～8 阅读；先用内联模块，再拆文件。<br>
 > **可观察目标**：解释 mod/use 与路径起点，控制模块接口可见性。<br>
@@ -183,3 +185,49 @@ mod tests;
 - [Rust Reference：Paths](https://doc.rust-lang.org/reference/paths.html)
 - [Rust Reference：Visibility and privacy](https://doc.rust-lang.org/reference/visibility-and-privacy.html)
 - [Cargo Book：Package layout](https://doc.rust-lang.org/cargo/guide/project-layout.html)
+
+<a id="lesson-s04"></a>
+
+## S04　从库根追到真正的定义
+
+> 前期补课 · 原属第 4 周模块，接原 7.2  · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s04)
+> 先备与顺序 · S02 字段 → 路径、改名与重导出 → 跨 crate 测试。验收时，从公开路径找到实现，验证私有构造器，完成 v0.3。
+
+先区分定义路径、当前作用域的名字和对外路径。分组里的 `self` 引入模块自身，`as` 改本地名字，`as _` 让 trait 参与方法查找。`pub use` 发布另一条路径。预测下例能否在模块外直接调用 `Key(5)`。
+
+<!-- standalone-example: plan-public-entry -->
+```rust
+mod api {
+    mod inner {
+        pub struct Key(u32);
+        pub trait Read { fn value(&self) -> u32; }
+        impl Read for Key { fn value(&self) -> u32 { self.0 } }
+        pub(in crate::api) fn check(n: u32) -> u32 { n }
+        pub(crate) fn build(n: u32) -> Key { Key(check(n)) }
+    }
+    pub use inner::{Key, Read};
+    pub(crate) use inner::build as make;
+}
+use crate::api::{Key as Id, Read as _};
+
+fn main() {
+    use crate::api::{self, make as create};
+    let id: Id = create(5);
+    assert_eq!(id.value(), 5);
+    assert_eq!(api::make(3).value(), 3);
+}
+```
+
+`Key` 类型公开，字段私有使构造器也受限。`check` 只开放到祖先 api，`build` 和 `make` 同为 crate 内可见。`pub(self)` 仅当前模块及其后代可见，`pub(in crate::api)` 不能指定旁支。`pub struct Id(pub u32);` 才在路径也公开时允许外部直接构造。
+
+<!-- standalone-example: plan-private-tuple-constructor -->
+```rust,compile_fail,E0603
+mod key { pub struct Key(u32); }
+fn main() { let _ = key::Key(5); }
+```
+
+失败点是构造器。把字段设为公开或提供公开构造函数，再判断库能否维护输入不变量。结合 LogLens 验证独立集成测试只能使用公开入口。识读 `#[path = "unix.rs"] mod imp;` 时先按属性指定的文件找定义。`extern crate alloc;` 显式引入外部 crate，旧项目也可能用 `extern crate name as alias;`，现代一般依赖多可直接用 crate 名。参见[可见性规则](https://doc.rust-lang.org/reference/visibility-and-privacy.html)。
+
+[官方参考](https://doc.rust-lang.org/reference/items/use-declarations.html)。
+
+同课配套阅读 · [原始标识符](identifiers-and-naming.md#lesson-s04)

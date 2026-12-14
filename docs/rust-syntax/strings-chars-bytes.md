@@ -1,5 +1,7 @@
 # Rust 字符串、字符与字节
 
+> **后续定点教学** · [S07 一个字节和一段字节](#lesson-s07) · [54 借用或拥有](#lesson-54)
+
 > **自学导航**：先备——函数、引用的基本用途；所有权 §3～5 可搭配阅读。<br>
 > **首读与速查**：首读 §1～10；§11 的 Pattern 实现机制后读。<br>
 > **可观察目标**：选择 String/&str，判断 UTF-8 长度与切片边界。<br>
@@ -243,3 +245,58 @@ Rust 语言和标准库没有内置通用正则引擎或正则字面量；需要
 - [Rust 标准库：`str`](https://doc.rust-lang.org/std/primitive.str.html)
 - [Rust Reference：String literals](https://doc.rust-lang.org/reference/expressions/literal-expr.html#string-literal-expressions)
 - [Rust Reference：Byte string literals](https://doc.rust-lang.org/reference/expressions/literal-expr.html#byte-string-literal-expressions)
+
+<a id="lesson-s07"></a>
+
+## S07　一个字节和一段字节
+
+> 前期补课 · 原属第 1 周基础类型与文本 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s07)
+> 先备与顺序 · 整数后缀 → 进制与字节字面量 → 闭区间索引。验收时，从字节和文本各取一个范围，解释长度与边界。
+
+`b'A'` 是 u8，`b"A"` 的类型是 `&[u8; 1]`。普通字符和字符串分别是 char 与 `&str`。原始字节串用 `br` 并保留反斜杠。先判断下面两个长度。
+
+<!-- standalone-example: plan-byte-and-raw -->
+```rust
+fn main() {
+    let one: u8 = b'A';
+    let many: &[u8; 1] = b"A";
+    assert_eq!(one, many[0]);
+    assert_eq!(br#"\n"#.len(), 2);
+    assert_eq!(b"\n".len(), 1);
+    assert_eq!(b'8' - b'0', 8);
+}
+```
+
+字节字面量直接书写 ASCII，任意单字节可写十六进制转义。末行已知输入是数字，任意输入先检查范围。对照输出测试，解释为何断言整行时使用字节串。
+
+[官方参考](https://doc.rust-lang.org/reference/tokens.html)。
+
+同课配套阅读 · [从数字写法恢复值与类型](primitive-types-tuples-unit.md#lesson-s07)、[终点是否属于切片](sequential-collections.md#lesson-s07)
+
+<a id="lesson-54"></a>
+
+## 54　借用或拥有
+
+> 后续新课 · 原属 11.4 分配 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-54)
+> 先备与顺序 · 52 → 借用与拥有的分支。验收时，判断是否需要生成拥有值。
+
+`Cow<'a, str>` 表示可能借用 str 或持有 String。`ToOwned` 描述如何从借用目标得到拥有型表示。先预测哪一路需要构造拥有值。
+
+<!-- standalone-example: plan-cow-path -->
+```rust
+use std::borrow::Cow;
+fn normalize(s: &str) -> Cow<'_, str> {
+    if s.contains('_') { Cow::Owned(s.replace('_', "-")) }
+    else { Cow::Borrowed(s) }
+}
+fn main() {
+    assert!(matches!(normalize("info"), Cow::Borrowed(_)));
+    let changed = normalize("a_b");
+    assert!(matches!(changed, Cow::Owned(_)));
+    assert_eq!(changed, "a-b");
+}
+```
+
+借用分支仍依赖输入。`to_mut` 在需要时将借用内容转为拥有，已经拥有时可直接修改。到 69 只有出现相应分配热点才比较优化，不能根据类型名断言更快。
+
+[官方参考](https://doc.rust-lang.org/std/borrow/enum.Cow.html)。

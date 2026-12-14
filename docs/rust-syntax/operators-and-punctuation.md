@@ -1,5 +1,7 @@
 # Rust 常用运算符与标点速查
 
+> **后续定点教学** · [S18 先分组再解码](#lesson-s18)
+
 > **自学导航**：先备——无额外先备；配合正在阅读的代码使用。<br>
 > **首读与速查**：这是符号索引，符号的详细规则回到链接专题验证。<br>
 > **可观察目标**：根据表达式、类型、模式或路径位置解释同一符号。<br>
@@ -78,3 +80,32 @@
 - [Rust Reference：Operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html)
 - [Rust Reference：Punctuation](https://doc.rust-lang.org/reference/tokens.html#punctuation)
 - [Rust Reference：Paths](https://doc.rust-lang.org/reference/paths.html)
+
+<a id="lesson-s18"></a>
+
+## S18　先分组再解码
+
+> 前期补课 · 原属第 1 周运算符、第 4 周时间签名 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s18)
+> 先备与顺序 · S07 进制 → 位运算、优先级 → 常量和静态项。验收时，解码两个状态位，说明表的生成与存放。
+
+对整数，`& | ^ !` 分别按位与、或、异或和取反。`<< >>` 做位移。组合 `|= &= ^= <<= >>=` 会回写左侧。和会短路的 `&& ||` 分开看。预测哪一次更新会清掉低位。
+
+<!-- standalone-example: plan-mask-and-shift -->
+```rust
+fn main() {
+    let mut flags = 0b0100_u8;
+    flags |= 1;
+    assert!(flags & 1 == 1);
+    flags &= !1;
+    flags ^= 2;
+    flags <<= 1;
+    flags >>= 1;
+    assert_eq!(flags, 6);
+}
+```
+
+按位与比相等比较先结合，条件等价于 `(flags & 1) == 1`。先置位，接着清位，再切换对应位。乘法比加法先结合，显式括号能说明分组意图。迁移到索引标志位，写出一个只改目标位而保留其他位的表达式。
+
+[官方参考](https://doc.rust-lang.org/reference/expressions/operator-expr.html)。
+
+同课配套阅读 · [常量求值和静态项](bindings-expressions-control-flow.md#lesson-s18)

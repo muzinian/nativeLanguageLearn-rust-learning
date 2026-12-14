@@ -1,5 +1,7 @@
 # Rust 路径调用、方法解析与转换
 
+> **后续定点教学** · [35 从包装值借到目标类型](#lesson-35)
+
 > **自学导航**：先备——函数、方法、引用与 trait。<br>
 > **首读与速查**：先读 §1～3、§5～6；§4 查找优先级与 §7 Pattern 属于精读。<br>
 > **可观察目标**：区分普通调用、方法接收者调整和显式值转换。<br>
@@ -211,3 +213,29 @@ pub fn contains<P: Pattern>(&self, pat: P) -> bool
 - [Rust Reference：Method-call expressions](https://doc.rust-lang.org/reference/expressions/method-call-expr.html)
 - [Rust Reference：Type coercions](https://doc.rust-lang.org/reference/type-coercions.html)
 - [Rust Reference：Type cast expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html#type-cast-expressions)
+
+<a id="lesson-35"></a>
+
+## 35　从包装值借到目标类型
+
+> 前期补课 · 原属第 3 周借用、第 5 周 Box · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-35)
+> 先备与顺序 · S05、S06 → 指针、借用和共享配置。验收时，比较共享与独占权限。
+
+先读 `Deref<Target = T>` 的关联类型。显式 `*` 可经 Deref 借看目标，方法查找也会沿解引用链尝试。通过 `DerefMut` 取得可变目标需要独占访问。
+
+<!-- standalone-example: plan-borrow-deref -->
+```rust
+fn inc(x: &mut i32) { *x += 1; }
+fn main() {
+    let mut n = Box::new(4);
+    inc(&mut n);
+    assert_eq!(*n, 5);
+    let text = String::from("ok");
+    let view: &str = &text;
+    assert_eq!(view, "ok");
+}
+```
+
+`inc` 需要可变整数引用，调用时由可变 Box 引用转换得到。`Rc` 和 `Arc` 克隆的是共享所有权句柄，通常不能直接获得其目标的可变引用。`Weak` 不阻止目标释放，升级时要处理目标已消失的情况。解释为什么包装在普通字段中不会产生同样转换，再比较共享只读配置与需要锁保护的指标。参见 [Deref](https://doc.rust-lang.org/std/ops/trait.Deref.html)。
+
+[官方参考](https://doc.rust-lang.org/reference/special-types-and-traits.html)。

@@ -1,5 +1,7 @@
 # Rust 宏、属性与测试语法
 
+> **后续定点教学** · [S12 属性作用域与条件编译](#lesson-s12) · [S13 测试选择与调试输出](#lesson-s13) · [S17 路径宏与属性宏](#lesson-s17) · [S21 格式串与编译期输入](#lesson-s21) · [S22 从输入匹配到展开](#lesson-s22)
+
 > **自学导航**：先备——函数、bool、模式与结构体。<br>
 > **首读与速查**：首读 §1～7；§4.1 记录类型和 §8 子进程案例可后读。<br>
 > **可观察目标**：选择断言与模式匹配，并确认测试确实执行。<br>
@@ -344,3 +346,170 @@ let output = command
 - [Rust Reference：Conditional compilation](https://doc.rust-lang.org/reference/conditional-compilation.html)
 - [Rust Book：How to Write Tests](https://doc.rust-lang.org/book/ch11-01-writing-tests.html)
 - [Cargo Book：cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html)
+
+<a id="lesson-s12"></a>
+
+## S12　属性作用域与条件编译
+
+> 前期补课 · 原属第 2 周测试、第 4 周模块 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s12)
+> 先备与顺序 · S04 路径 → 内外属性、文档注释、条件编译。验收时，切换条件，列出保留的项与仍需通过检查的分支。
+
+`#[…]` 作用于后面的项，`#![…]` 作用于所在 crate 或模块。`///` 和 `/** … */` 给后项写文档，`//!` 和 `/*! … */` 给所在范围写文档。`#[doc = "…"]` 添加文本，`#[doc(hidden)]` 隐藏文档展示，不能控制访问权限。先预测两个 cfg 条件是否能同时成立。
+
+<!-- standalone-example: plan-cfg-items -->
+```rust
+mod choice {
+    //! 这个模块选择一个常量。
+    #![deny(unused_imports)]
+    /// 本构建用的数值。
+    #[cfg(all(any(unix, windows), not(test)))]
+    pub const N: u8 = 1;
+    #[cfg(not(all(any(unix, windows), not(test))))]
+    pub const N: u8 = 2;
+    #[cfg_attr(any(unix, windows), derive(Debug))]
+    pub struct Tag;
+}
+fn main() {
+    let _tag = choice::Tag;
+    let enabled = cfg!(all(any(unix, windows), not(test)));
+    assert_eq!(choice::N, if enabled { 1 } else { 2 });
+}
+```
+
+两个条件互补。`cfg` 去掉不满足条件的项，`cfg!` 只产生布尔值，普通 if 的另一支仍须通过类型检查。`cfg_attr` 成立时才附加派生。将平台条件换成 `feature = "json"` 时要查包清单与本次启用的 feature，逐层算 `all`、`any` 和 `not`。练习让两个名字只在一个分支存在，判断普通 if 能否引用它们。
+
+`#![no_std]` 改变标准库的自动引入。lint 中 `allow` 允许、`warn` 警告、`deny` 按错误处理，`forbid` 阻止内部调低，`expect` 还期望相应诊断实际发生。读库根时先找全局设置再找局部例外。参见[诊断属性](https://doc.rust-lang.org/reference/attributes/diagnostics.html)。
+
+[官方参考](https://doc.rust-lang.org/reference/conditional-compilation.html)。
+
+对照下面的编译失败例。`any()` 没有可满足的候选，结果恒为假。先预测哪个条件会在名称解析前移除代码。
+
+<!-- standalone-example: plan-cfg-still-checked -->
+```rust,compile_fail,E0425
+#[cfg(any())]
+fn optional() {}
+fn main() {
+    if cfg!(any()) { optional(); }
+}
+```
+
+函数被移除了，调用仍须解析，因而找不到名字。练习把调用也放在同条件的外部属性之下，再切换到恒真的 `all()` 验证两条路径。
+
+<a id="lesson-s13"></a>
+
+## S13　测试选择与调试输出
+
+> 前期补课 · 原属第 1～2 周断言与诊断 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s13)
+> 先备与顺序 · S05、S12 → 测试选择、调试断言和诊断属性。验收时，区分忽略、预期 panic 和调试构建，写出真实失败条件。
+
+`#[should_panic(expected = "…")]` 要求 panic 消息含指定文本，`#[ignore]` 将测试排除在默认执行之外。先看触发条件，再预测下例能否通过。
+
+<!-- standalone-test: plan-test-panic-text -->
+```rust
+#[test]
+#[should_panic(expected = "empty batch")]
+fn rejects_empty() {
+    let items: [u8; 0] = [];
+    assert!(!items.is_empty(), "empty batch");
+}
+```
+
+这是预期 panic 的测试。改变消息即可检验是否真正到达目标检查。`debug_assert!` 和 `debug_assert_eq!` 在未启用调试断言时不会求值，不能把必要操作写进条件。
+
+<!-- standalone-example: plan-diagnostic-return -->
+```rust
+#[must_use]
+#[track_caller]
+fn checked(n: u8) -> u8 {
+    assert!(n > 0);
+    n
+}
+fn main() {
+    let s = String::from("log");
+    let view = dbg!(&s);
+    debug_assert_eq!(view.len(), 3);
+    assert_eq!(checked(3), 3);
+    assert_eq!(s, "log");
+}
+```
+
+`dbg!` 打印并返回表达式的值，借用使 s 仍能使用。`must_use` 提醒调用者处理结果，`track_caller` 让诊断可指向调用位置。`deprecated` 表示弃用。`inline`、`inline(always)` 和 `cold` 是优化提示，不能代替测量。`unreachable!` 表示作者认为此路不可达，`unimplemented!` 表示功能未实现，执行到都会 panic。练习把对日志输入的错误检查分成必须保留和仅调试验证两类。
+
+[官方参考](https://doc.rust-lang.org/reference/attributes/testing.html)。
+
+<a id="lesson-s17"></a>
+
+## S17　路径宏与属性宏
+
+> 后续新课 · 原属 9.1～9.3 接口，框架前置 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s17)
+> 先备与顺序 · 41 讲 Pin 最小模型 → 接收者、异步 trait、属性宏。验收时，沿入口追到处理器，标出生成接口与真实函数体。
+
+`module::name! { … }` 是路径形式的宏调用，输入由宏决定。`#[tokio::main]` 这类属性宏作用于它标记的项。`#[derive(…)]` 可请求编译器或自定义派生生成实现，`#[serde(rename = "…")]` 是给相关派生读取的辅助属性，只有相应上下文才有意义。三个名字只是识读样本，不要求当前项目增加依赖。
+
+<!-- standalone-example: plan-path-macro -->
+```rust
+fn main() {
+    let message = std::format! { "id={}", 4 };
+    assert_eq!(message, "id=4");
+}
+```
+
+这次调用的位置要求一个表达式。读第三方库时先找导入和特性条件，再找宏定义或官方展开说明。`#[proc_macro_derive(…)]` 和 `#[proc_macro_attribute]` 标记宏提供方的入口。换一个请求模型，指出哪些字段实际声明了、哪些实现需查生成结果，保留给高阶 C 编写宏本体。
+
+[官方参考](https://doc.rust-lang.org/reference/procedural-macros.html)。
+
+同课配套阅读 · [接收者和异步契约](async-and-futures.md#lesson-s17)
+
+<a id="lesson-s21"></a>
+
+## S21　格式串与编译期输入
+
+> 前期补课 · 原属第 1 周输出、第 2 周集成测试 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s21)
+> 先备与顺序 · S07、S12、S18 → 格式参数、编译期资源和环境。验收时，判断每个值在何时取得，预测并核对格式结果。
+
+先把格式串与 Rust 表达式分开。`{:#?}` 多行调试输出，`{:02x}` 表示小写十六进制、不足两位补零，`{:.2}` 给浮点数指定两位小数。成对花括号输出字面括号。`format_args!` 构造格式参数供当次调用使用。
+
+<!-- standalone-example: plan-format-source -->
+```rust
+fn main() {
+    let out = format!("{{{:02x}}} {:.2}", 10, 1.5);
+    assert_eq!(out, "{0a} 1.50");
+    let key = concat!("read:", stringify!(Id));
+    assert_eq!(key, "read:Id");
+    println!("{}", format_args!("tag={key}"));
+    let _value: Option<&'static str> = option_env!("BUILD_LABEL");
+}
+```
+
+`concat!` 拼接字面量，`stringify!` 把输入记号转成字符串，不需要存在 Id 类型。`option_env!` 在编译期读取可缺失的环境值。以清单为例，`include_str!("data.txt")` 嵌入 UTF-8 文本，`include_bytes!("data.bin")` 嵌入字节，`include!("items.rs")` 在调用处解析 Rust 代码，路径相对于调用所在文件。练习判断测试夹具和运行时配置各自适合何时读取。参见[标准宏目录](https://doc.rust-lang.org/std/index.html#macros)。
+
+[官方参考](https://doc.rust-lang.org/std/fmt/index.html)。
+
+<a id="lesson-s22"></a>
+
+## S22　从输入匹配到展开
+
+> 后续新课 · 原属 15.3 声明宏，单列预讲 · [执行顺序](../../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](practice-and-review.md#check-s22)
+> 先备与顺序 · S12、S17、S21 → 匹配、重复、展开和作用域。验收时，在 73 换一组输入验证求值次数、尾逗号与路径。
+
+`macro_rules!` 定义声明宏。`$x:expr` 匹配表达式，`ident` 匹配标识符，`ty` 匹配类型。`$(…),*` 表示用逗号分隔的零次或多次重复，`$(,)?` 接受可选的尾逗号。先手写两项输入的展开结果，再数求值次数。
+
+<!-- standalone-example: plan-macro-evaluation -->
+```rust
+macro_rules! push_all {
+    ($dst:ident; $($x:expr),* $(,)?) => {{
+        $( $dst.push($x); )*
+    }};
+}
+fn main() {
+    let mut out = Vec::new();
+    let mut n = 0;
+    push_all!(out; { n += 1; n }, 7,);
+    assert_eq!(out, [1, 7]);
+    assert_eq!(n, 1);
+}
+```
+
+双层花括号中外层界定展开模板，内层生成块表达式。这里每个表达式在展开结果里出现一次。若把 push 行复制进同一重复体，副作用也可能重复。`#[macro_export]` 使声明宏从定义 crate 的根导出，`$crate::helper` 指向定义方且仍受可见性约束。旧代码可能用 `#[macro_use]` 引入宏。73 课独立为另一组输入编写一个简单重复宏，比较函数方案及空输入行为，留下展开、断言与求值证据。
+
+[官方参考](https://doc.rust-lang.org/reference/macros-by-example.html)。

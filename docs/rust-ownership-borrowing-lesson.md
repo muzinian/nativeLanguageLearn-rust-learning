@@ -1,5 +1,7 @@
 # Rust 所有权、借用与生命周期：LogLens 教案
 
+> **后续定点教学** · [S05 提前返回时谁负责清理](#lesson-s05)
+
 > **阅读导航**：初学先读 §3～7，之后读 §8；项目案例、线程边界和完整迁移用于后续复习。<br>
 > [语法索引](rust-syntax/README.md) · [独立自测与解析](rust-syntax/practice-and-review.md#ownership)
 
@@ -116,6 +118,28 @@ println!("{backup}");
 需要修改但不接管          → 接收 &mut T
 确实需要两份独立所有数据  → 显式 clone / to_string
 ```
+
+### 4.4 `drop`：提前销毁拥有的值
+
+正常离开作用域时，仍由局部绑定拥有的值会执行销毁；若值已经移动，原绑定不会再负责销毁它。也可以显式调用标准库函数`drop(value)`，它默认可直接使用，完整路径是std::mem::drop。
+
+该函数按值接收参数。对String这类非Copy值，调用会移动所有权，参数在drop函数结束时被销毁，String管理的堆缓冲区随之释放。它是普通函数，不是无视借用规则的强制释放指令；后面仍要使用借用时，不能用drop绕过编译器。
+
+下面是完整的预期编译失败例，错误位于drop(text)这一移动：
+
+<!-- standalone-example: drop-owner-with-live-borrow -->
+```rust,compile_fail,E0505
+fn main() {
+    let text = String::from("failed");
+    let view = &text;
+    drop(text);
+    println!("{view}");
+}
+```
+
+如果先使用view，且之后不再使用它，再drop(text)，就不会有这个冲突。对共享引用调用drop只处理引用值，不销毁它指向的对象；对Copy类型传值会复制，因此不能把drop当成“把任何变量变得不可用”的指令。自定义Drop trait的实现属于后续资源管理内容，本节只介绍调用标准函数。
+
+参考：[std::mem::drop](https://doc.rust-lang.org/std/mem/fn.drop.html)。
 
 ## 5. 借用：不转移所有权地访问
 
@@ -625,3 +649,49 @@ second.push_str(" again");
 - [Rust 2018 Edition Guide: Non-Lexical Lifetimes](https://doc.rust-lang.org/stable/edition-guide/rust-2018/ownership-and-lifetimes/non-lexical-lifetimes.html)
 
 这些资料用于校验语言机制；本教案的学习顺序以 LogLens 的实际 API 选择和编译器实验为主。
+
+<a id="lesson-s05"></a>
+
+## S05　提前返回时谁负责清理
+
+> 前期补课 · 原属第 1 周控制流、第 3 周资源 · [执行顺序](../RUST_TEACHING_PLAN.md#syntax-schedule) · [课后自测](rust-syntax/practice-and-review.md#check-s05)
+> 先备与顺序 · S03 提前返回 → 发散 → 析构与临时量。验收时，用计数或事件顺序解释正常返回、提前返回与线程异常。
+
+`Drop::drop` 在值需要析构时取得可变借用。`drop(value)` 消费值，可以提早释放，不能当成手动调用析构方法。先预测两条路径上事件的先后顺序。
+
+<!-- standalone-example: plan-drop-on-return -->
+```rust
+struct Watch(&'static str);
+impl Drop for Watch {
+    fn drop(&mut self) { println!("{}", self.0); }
+}
+fn run(early: bool) {
+    let _a = Watch("a");
+    let b = Watch("b");
+    if early { return; }
+    drop(b);
+    println!("work");
+}
+fn main() {
+    run(true);
+    run(false);
+    let text = &String::from("live");
+    assert_eq!(text.len(), 4);
+}
+```
+
+先输出 b、a，再输出 b、work、a。局部变量按相反声明顺序清理。直接借用初始化会在这里延长临时值寿命。下面借用方法返回值的写法会在下一行读取前失去所有者。
+
+<!-- standalone-example: plan-temporary-method -->
+```rust,compile_fail,E0716
+fn main() {
+    let text = String::from("gone").as_str();
+    println!("{text}");
+}
+```
+
+改为先保存 String 再借用。正常返回和 `?` 提前返回均离开作用域。panic 展开时会清理途经作用域，abort 和直接进程退出不保证这些清理。进入 33 前先说明线程返回 Err 与线程 panic 的区别。进入 36 前用同一模型圈出锁 guard 的释放点，再讨论提前释放。
+
+[官方参考](https://doc.rust-lang.org/reference/destructors.html)。
+
+同课配套阅读 · [丢弃、重新赋值与发散](rust-syntax/bindings-expressions-control-flow.md#lesson-s05)
